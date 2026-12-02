@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import secrets
 import json
 import hmac
 import hashlib
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from importlib import resources
 from pathlib import Path
@@ -26,7 +28,7 @@ from chatlogin import (
 )
 from chatlogin.ui import LoginUI
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
@@ -830,6 +832,124 @@ def create_app(
             )
         except (ValueError, TypeError) as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.get("/api/stream")
+    def stream_events(
+        request: Request,
+        filter: str | None = None,
+        view_id: str | None = None,
+        source: str | None = None,
+        kind: str | None = None,
+        subscription_id: str | None = None,
+        cursor: str | None = None,
+        from_now: bool = False,
+        poll_interval: Annotated[float, Query(ge=0.05, le=30.0)] = 1.0,
+        heartbeat: Annotated[float, Query(ge=1.0, le=120.0)] = 15.0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        max_events: Annotated[int | None, Query(ge=1, le=10000)] = None,
+        timeout: Annotated[float | None, Query(gt=0.0, le=3600.0)] = None,
+        last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> StreamingResponse:
+        from .query import encode_cursor, query_fingerprint
+        from .stream import combine_filter_shortcuts, format_watch_record, resolve_local_head_cursor
+
+        identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        unknown = set(request.query_params) - {
+            "filter", "view_id", "source", "kind", "subscription_id",
+            "cursor", "from_now", "poll_interval", "heartbeat", "limit",
+            "max_events", "timeout",
+        }
+        if unknown:
+            raise HTTPException(status_code=422, detail="unknown query parameter")
+        if view_id and filter:
+            raise HTTPException(status_code=422, detail="use filter or view_id")
+        view = store.get_view(view_id) if view_id else None
+        if view_id and (view is None or (identity.role != "admin" and view.owner_user_id != identity.id)):
+            raise HTTPException(status_code=404, detail="view not found")
+        owner_scope = None if identity.role == "admin" else identity.id
+        try:
+            raw_expression = json.loads(filter) if filter is not None else (view.filter if view else None)
+            effective_filter = combine_filter_shortcuts(
+                raw_expression,
+                source=source,
+                kind=kind,
+                subscription_id=subscription_id,
+            )
+            initial_cursor = cursor or last_event_id
+            if initial_cursor is not None:
+                # Validate cursor eagerly before entering the streaming body.
+                store.query_events(
+                    filter_expr=effective_filter,
+                    sort="asc",
+                    limit=1,
+                    cursor=initial_cursor,
+                    owner_user_id=owner_scope,
+                )
+            elif from_now:
+                initial_cursor = resolve_local_head_cursor(
+                    store,
+                    filter_expr=effective_filter,
+                    owner_user_id=owner_scope,
+                )
+        except (ValueError, TypeError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+        asc_fingerprint = query_fingerprint(effective_filter, "asc", owner_scope)
+
+        async def event_generator():
+            current_cursor = initial_cursor
+            emitted = 0
+            deadline = time.monotonic() + timeout if timeout is not None else None
+            last_heartbeat = time.monotonic()
+            yield f"event: ready\ndata: {json.dumps({'cursor': current_cursor}, separators=(',', ':'))}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    return
+                page = store.query_events(
+                    filter_expr=effective_filter,
+                    sort="asc",
+                    limit=limit,
+                    cursor=current_cursor,
+                    owner_user_id=owner_scope,
+                )
+                for item in page.items:
+                    item_cursor = (
+                        encode_cursor(item.sequence, asc_fingerprint)
+                        if item.sequence is not None
+                        else page.next_cursor
+                    )
+                    if item_cursor is not None:
+                        current_cursor = item_cursor
+                    record = format_watch_record(item, cursor=item_cursor)
+                    data_line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+                    frame_id = f"id: {item_cursor}\n" if item_cursor else ""
+                    yield f"{frame_id}event: chatevent\ndata: {data_line}\n\n"
+                    emitted += 1
+                    last_heartbeat = time.monotonic()
+                    if max_events is not None and emitted >= max_events:
+                        return
+                if deadline is not None and time.monotonic() >= deadline:
+                    return
+                if not page.has_more:
+                    now = time.monotonic()
+                    if now - last_heartbeat >= heartbeat:
+                        yield ": heartbeat\n\n"
+                        last_heartbeat = now
+                    sleep_for = poll_interval
+                    if deadline is not None:
+                        remaining = deadline - now
+                        if remaining <= 0:
+                            return
+                        sleep_for = min(sleep_for, remaining)
+                    await asyncio.sleep(sleep_for)
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.post("/api/views", response_model=SavedView, status_code=201)
     def save_view(

@@ -13,6 +13,7 @@ from .query import FilterError, SavedView, validate_filter
 from .monitor import EventMonitor
 from .state import ChatEventPaths, default_database_path, load_admin_token, state_paths
 from .store import EventStore, QueryPage, StoredEvent
+from .stream import build_custom_event, iter_api_watch_events, iter_local_watch_events
 from .subscription import Subscription, temporary_zulip_topic_watch, zulip_topic_target
 
 __all__ = [
@@ -33,7 +34,10 @@ __all__ = [
     "StoredEvent",
     "Subscription",
     "action_kinds_for",
+    "build_custom_event",
     "get_platform_spec",
+    "iter_api_watch_events",
+    "iter_local_watch_events",
     "list_platform_specs",
     "temporary_zulip_topic_watch",
     "validate_filter",

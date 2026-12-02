@@ -62,9 +62,11 @@ class CliTests(unittest.TestCase):
         self.assertIn("│   ├── x-status [--db DB] [--url URL]", tree)
         self.assertIn("│   ├── x-user [--db DB] [--handle HANDLE]", tree)
         self.assertIn("│   └── zulip-once", tree)
+        self.assertIn("├── emit [--kind KIND]", tree)
         self.assertIn("├── paths [--json]", tree)
         self.assertIn("├── record-json <FILE> [--db DB]", tree)
-        self.assertIn("└── serve [--host HOST] [--port PORT] [--db DB]", tree)
+        self.assertIn("├── serve [--host HOST] [--port PORT] [--db DB]", tree)
+        self.assertIn("└── watch [--db DB]", tree)
 
     def test_tree_brief_omits_signatures_but_keeps_commands(self) -> None:
         stdout = io.StringIO()
@@ -76,7 +78,9 @@ class CliTests(unittest.TestCase):
         self.assertIn("│   ├── events  # GET /api/events.", tree)
         self.assertIn("│   ├── event  # GET /api/events/{dedupe_key}.", tree)
         self.assertIn("│   ├── stats  # GET /api/stats.", tree)
-        self.assertIn("└── serve  # Run the local Event Observatory and REST API.", tree)
+        self.assertIn("├── emit  # Emit one generic ChatEvent or a stdin NDJSON stream into local SQLite or a remote server.", tree)
+        self.assertIn("├── serve  # Run the local Event Observatory and REST API.", tree)
+        self.assertIn("└── watch  # Stream matching events incrementally as NDJSON using monotonic sequence cursors.", tree)
         self.assertIn("│   ├── voice-backfill  # Backfill Speakr/ChatVoice talk metadata", tree)
         self.assertIn("│   ├── voice-once  # Capture one incremental Speakr/ChatVoice metadata poll.", tree)
         self.assertIn("│   ├── subscription-once  # Run one capture pass for a saved subscription.", tree)

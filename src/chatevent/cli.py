@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -86,6 +87,67 @@ def _build_tree_command() -> click.Group:
             "record-json",
             "Validate and write one local ChatEvent JSON file.",
             [_argument("FILE"), _option("--db", metavar="DB")],
+        )
+    )
+    root.add_command(
+        _command(
+            "emit",
+            "Emit one generic ChatEvent or a stdin NDJSON stream into local SQLite or a remote server.",
+            [
+                _option("--kind", metavar="KIND"),
+                _option("--source", metavar="SOURCE"),
+                _option("--id", metavar="ID"),
+                _option("--dedupe-seed", metavar="SEED"),
+                _option("--capture-mode", metavar="MODE"),
+                _option("--instance", metavar="INSTANCE"),
+                _option("--subscription-id", metavar="ID"),
+                _option("--target", metavar="TARGET"),
+                _option("--conversation-id", metavar="ID"),
+                _option("--subject-id", metavar="ID"),
+                _option("--subject-type", metavar="TYPE"),
+                _option("--actor-id", metavar="ID"),
+                _option("--actor-display", metavar="NAME"),
+                _option("--actor-role", metavar="ROLE"),
+                _option("--url", metavar="URL"),
+                _option("--summary", metavar="TEXT"),
+                _option("--payload-json", metavar="JSON"),
+                _option("--metadata-json", metavar="JSON"),
+                _option("--tag", metavar="TAG"),
+                _option("--stdin", is_flag=True, help="Read NDJSON events line-by-line from stdin."),
+                _option("--db", metavar="DB"),
+                _option("--base-url", metavar="URL"),
+                _option("--timeout", metavar="SECONDS"),
+                _option("--admin-token", metavar="TOKEN"),
+                _option("--username", metavar="USERNAME"),
+                _option("--password-file", metavar="FILE"),
+            ],
+        )
+    )
+    root.add_command(
+        _command(
+            "watch",
+            "Stream matching events incrementally as NDJSON using monotonic sequence cursors.",
+            [
+                _option("--db", metavar="DB"),
+                _option("--base-url", metavar="URL"),
+                _option("--view-id", metavar="ID"),
+                _option("--filter-json", metavar="JSON"),
+                _option("--filter-file", metavar="FILE"),
+                _option("--source", metavar="SOURCE"),
+                _option("--kind", metavar="KIND"),
+                _option("--subscription-id", metavar="ID"),
+                _option("--cursor", metavar="CURSOR"),
+                _option("--cursor-file", metavar="FILE"),
+                _option("--from-start", is_flag=True, help="Replay from the beginning when no cursor exists."),
+                _option("--poll-interval", metavar="SECONDS"),
+                _option("--limit", metavar="N"),
+                _option("--max-events", metavar="N"),
+                _option("--timeout", metavar="SECONDS"),
+                _option("--api-timeout", metavar="SECONDS"),
+                _option("--admin-token", metavar="TOKEN"),
+                _option("--username", metavar="USERNAME"),
+                _option("--password-file", metavar="FILE"),
+            ],
         )
     )
 
@@ -383,6 +445,90 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="SQLite path (default: $CHATARCH_HOME/chatevent/events.db or ~/.chatarch/chatevent/events.db)",
+    )
+
+    emit = subparsers.add_parser(
+        "emit",
+        help="emit one generic ChatEvent or a stdin NDJSON stream into SQLite or a remote API",
+    )
+    emit.add_argument("--kind", default=None, help="dotted event kind (required unless --stdin)")
+    emit.add_argument("--source", default="custom", help="event source namespace (default: custom)")
+    emit.add_argument("--id", dest="event_id", default=None, help="explicit source-scoped event ID")
+    emit.add_argument("--dedupe-seed", default=None, help="deterministic seed used to derive a stable event ID")
+    emit.add_argument(
+        "--capture-mode",
+        default="script",
+        help="capture mode (default: script for single emit, stream for --stdin)",
+    )
+    emit.add_argument("--instance", default=None)
+    emit.add_argument("--subscription-id", default=None)
+    emit.add_argument("--target", default=None, help="canonical target string (e.g. repo:org/name)")
+    emit.add_argument("--conversation-id", default=None)
+    emit.add_argument("--subject-id", default=None)
+    emit.add_argument("--subject-type", default=None)
+    emit.add_argument("--actor-id", default=None)
+    emit.add_argument("--actor-display", default=None)
+    emit.add_argument("--actor-role", default=None)
+    emit.add_argument("--url", default=None)
+    emit.add_argument("--summary", default=None, help="short summary stored in payload.summary")
+    emit.add_argument("--payload-json", default=None, help="JSON object payload")
+    emit.add_argument("--metadata-json", default=None, help="JSON object metadata")
+    emit.add_argument("--tag", dest="tags", action="append", default=[], help="event tag (repeatable)")
+    emit.add_argument(
+        "--stdin",
+        action="store_true",
+        help="read NDJSON event lines from stdin (blanks and [SILENT] ignored)",
+    )
+    emit.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="local SQLite path (ignored when --base-url is set)",
+    )
+    emit.add_argument("--base-url", default=None, help="optional remote ChatEvent API base URL")
+    emit.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout when using --base-url")
+    emit.add_argument("--admin-token", default=os.environ.get("CHATEVENT_ADMIN_TOKEN"))
+    emit.add_argument("--username", dest="api_username", default=os.environ.get("CHATEVENT_API_USERNAME"))
+    emit.add_argument(
+        "--password-file",
+        type=Path,
+        default=Path(os.environ["CHATEVENT_API_PASSWORD_FILE"]).expanduser()
+        if os.environ.get("CHATEVENT_API_PASSWORD_FILE")
+        else None,
+    )
+
+    watch = subparsers.add_parser(
+        "watch",
+        help="stream matching events incrementally as NDJSON using monotonic sequence cursors",
+    )
+    watch.add_argument("--db", type=Path, default=None, help="local SQLite path (ignored when --base-url is set)")
+    watch.add_argument("--base-url", default=None, help="optional remote ChatEvent API base URL")
+    watch.add_argument("--view-id", default=None, help="saved view ID")
+    watch.add_argument("--filter-json", default=None, help="inline JSON filter expression")
+    watch.add_argument("--filter-file", type=Path, default=None, help="path to JSON filter expression")
+    watch.add_argument("--source", default=None)
+    watch.add_argument("--kind", default=None)
+    watch.add_argument("--subscription-id", default=None)
+    watch.add_argument("--cursor", default=None, help="explicit resume cursor")
+    watch.add_argument("--cursor-file", type=Path, default=None, help="file to persist/resume cursor atomically")
+    watch.add_argument(
+        "--from-start",
+        action="store_true",
+        help="replay existing matching events when no cursor is present (default starts from current head)",
+    )
+    watch.add_argument("--poll-interval", type=float, default=1.0, help="poll interval in seconds")
+    watch.add_argument("--limit", type=int, default=50, help="page size per poll")
+    watch.add_argument("--max-events", type=int, default=None, help="stop after emitting N events")
+    watch.add_argument("--timeout", type=float, default=None, help="stop after N seconds")
+    watch.add_argument("--api-timeout", type=float, default=20.0, help="HTTP timeout per request")
+    watch.add_argument("--admin-token", default=os.environ.get("CHATEVENT_ADMIN_TOKEN"))
+    watch.add_argument("--username", dest="api_username", default=os.environ.get("CHATEVENT_API_USERNAME"))
+    watch.add_argument(
+        "--password-file",
+        type=Path,
+        default=Path(os.environ["CHATEVENT_API_PASSWORD_FILE"]).expanduser()
+        if os.environ.get("CHATEVENT_API_PASSWORD_FILE")
+        else None,
     )
 
     api = subparsers.add_parser("api", help="call a running ChatEvent REST API server")
@@ -913,6 +1059,156 @@ def main(argv: Sequence[str] | None = None) -> None:
                 seen_count=stored.seen_count,
             ).model_dump(mode="json")
         )
+        return
+    if args.command == "emit":
+        from .client import ChatEventApiClient, ChatEventApiError
+        from .model import CaptureMode
+        from .state import default_database_path
+        from .store import EventStore
+        from .stream import build_custom_event, emit_event_lines
+
+        if args.base_url:
+            client = ChatEventApiClient(
+                base_url=args.base_url,
+                timeout=args.timeout,
+                admin_token=args.admin_token,
+                username=args.api_username,
+                password=_read_secret_file(args.password_file),
+            )
+
+            def _sink(ev):
+                return client.record_event(ev.to_dict())
+        else:
+            store = EventStore(args.db or default_database_path())
+
+            def _sink(ev):
+                stored, created = store.record_event(ev)
+                return {
+                    "created": created,
+                    "dedupe_key": stored.dedupe_key,
+                    "seen_count": stored.seen_count,
+                    "sequence": stored.sequence,
+                }
+
+        try:
+            if args.stdin:
+                mode = args.capture_mode if args.capture_mode != "script" else CaptureMode.STREAM
+                results = emit_event_lines(
+                    sys.stdin,
+                    sink=_sink,
+                    default_source=args.source,
+                    default_capture_mode=mode,
+                    default_subscription_id=args.subscription_id,
+                    default_instance=args.instance,
+                    default_tags=args.tags,
+                )
+                for row in results:
+                    print(json.dumps(row, ensure_ascii=False), flush=True)
+                return
+
+            if not args.kind:
+                raise SystemExit("emit requires --kind (or pass --stdin for NDJSON input)")
+            payload = json.loads(args.payload_json) if args.payload_json else {}
+            if not isinstance(payload, dict):
+                raise SystemExit("--payload-json must be a JSON object")
+            if args.summary is not None and "summary" not in payload:
+                payload["summary"] = args.summary
+            metadata = json.loads(args.metadata_json) if args.metadata_json else {}
+            if not isinstance(metadata, dict):
+                raise SystemExit("--metadata-json must be a JSON object")
+            event = build_custom_event(
+                kind=args.kind,
+                source=args.source,
+                event_id=args.event_id,
+                dedupe_seed=args.dedupe_seed,
+                capture_mode=args.capture_mode,
+                instance=args.instance,
+                subscription_id=args.subscription_id,
+                target=args.target,
+                conversation_id=args.conversation_id,
+                subject_id=args.subject_id,
+                subject_type=args.subject_type,
+                actor_id=args.actor_id,
+                actor_display=args.actor_display,
+                actor_role=args.actor_role,
+                url=args.url,
+                payload=payload,
+                metadata=metadata,
+                tags=args.tags,
+            )
+            _print_json(_sink(event))
+        except (ValueError, json.JSONDecodeError, ChatEventApiError) as error:
+            raise SystemExit(str(error)) from error
+        return
+    if args.command == "watch":
+        from .client import ChatEventApiClient, ChatEventApiError
+        from .state import default_database_path
+        from .store import EventStore
+        from .stream import iter_api_watch_events, iter_local_watch_events
+
+        if args.filter_file and args.filter_json:
+            raise SystemExit("use --filter-file or --filter-json, not both")
+        try:
+            filter_expr = (
+                json.loads(args.filter_file.read_text(encoding="utf-8"))
+                if args.filter_file
+                else (json.loads(args.filter_json) if args.filter_json else None)
+            )
+        except (OSError, json.JSONDecodeError) as error:
+            raise SystemExit(str(error)) from error
+
+        def _ready(cur: str | None) -> None:
+            print(f"CHATEVENT_WATCH_READY cursor={cur or ''}", file=sys.stderr, flush=True)
+
+        try:
+            if args.base_url:
+                client = ChatEventApiClient(
+                    base_url=args.base_url,
+                    timeout=args.api_timeout,
+                    admin_token=args.admin_token,
+                    username=args.api_username,
+                    password=_read_secret_file(args.password_file),
+                )
+                stream_iter = iter_api_watch_events(
+                    client,
+                    filter_expr=filter_expr,
+                    view_id=args.view_id,
+                    source=args.source,
+                    kind=args.kind,
+                    subscription_id=args.subscription_id,
+                    cursor=args.cursor,
+                    cursor_file=args.cursor_file,
+                    from_now=not args.from_start,
+                    poll_interval=args.poll_interval,
+                    limit=args.limit,
+                    max_events=args.max_events,
+                    timeout=args.timeout,
+                    on_ready=_ready,
+                )
+            else:
+                store = EventStore(args.db or default_database_path())
+                stream_iter = iter_local_watch_events(
+                    store,
+                    filter_expr=filter_expr,
+                    view_id=args.view_id,
+                    source=args.source,
+                    kind=args.kind,
+                    subscription_id=args.subscription_id,
+                    cursor=args.cursor,
+                    cursor_file=args.cursor_file,
+                    from_now=not args.from_start,
+                    poll_interval=args.poll_interval,
+                    limit=args.limit,
+                    max_events=args.max_events,
+                    timeout=args.timeout,
+                    on_ready=_ready,
+                )
+            for item in stream_iter:
+                print(json.dumps(item, ensure_ascii=False), flush=True)
+        except KeyboardInterrupt:
+            return
+        except (ValueError, ChatEventApiError) as error:
+            raise SystemExit(str(error)) from error
         return
     if args.command == "api":
         _handle_api_command(args)
