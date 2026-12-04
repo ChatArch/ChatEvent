@@ -53,4 +53,6 @@ chatevent api views
 
 `view.json` 示例：`{"name":"Community facts","filter":{"field":"source","op":"eq","value":"zulip"},"sort":"asc"}`。视图归当前账号所有；member 只能读自有订阅关联的事件，未归属旧事件仅管理员可见。网页同样支持多选、条件组 JSON、分页和保存/加载/删除视图。[过滤指南](docs/filtering.md)含 curl、Python 和完整字段/空值语义。
 
-ChatEvent 不负责 Agent 唤醒、任务队列、分配或通用发帖网关。Voice 保留 metadata-only 采集边界。
+## 通用事件流与多平台触发（`emit` / `watch` / `trigger`）
+
+`chatevent emit` 支持单条或 NDJSON 流写入标准事件；`chatevent watch` 与 `GET /api/stream`（SSE）支持按不可变序号游标增量消费；`chatevent trigger` 托管受 SHA256 审批锁定的 Producer 脚本（`poll`/`stream`）与可插拔唤醒目标（`hermes`、`codex`、`antigravity`、`webhook`、`command`），其中 `hermes` 回调强制采用 `~/.chatarch/tokens/ChatEvent/` 下的 `0600` 共享密钥进行 HMAC-SHA256 签名与防重放校验。Voice 保留 metadata-only 采集边界。

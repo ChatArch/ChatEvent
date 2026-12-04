@@ -66,6 +66,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("├── paths [--json]", tree)
         self.assertIn("├── record-json <FILE> [--db DB]", tree)
         self.assertIn("├── serve [--host HOST] [--port PORT] [--db DB]", tree)
+        self.assertIn("├── trigger  # Manage ChatEvent producers, delivery triggers, and multi-runtime wake dispatch.", tree)
         self.assertIn("└── watch [--db DB]", tree)
 
     def test_tree_brief_omits_signatures_but_keeps_commands(self) -> None:
