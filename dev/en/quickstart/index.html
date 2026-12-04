@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -288,6 +288,25 @@
     
   
   Filtering and Views
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Event Triggers
 
       </a>
     </li>
@@ -603,6 +622,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../platform-actions/" class="md-nav__link">
         
   
@@ -645,10 +691,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -666,8 +712,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -891,7 +937,7 @@
 
 
 <h1 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h1>
-<p>ChatEvent captures, normalizes, stores, and queries community facts. The Agent framework decides wakeup, runtime scheduling, and assignments.</p>
+<p>ChatEvent captures, normalizes, stores, and queries event facts, while providing generic cursor streaming (<code>emit</code> / <code>watch</code> / SSE) and cross-framework event-triggered wakeups.</p>
 <h2 id="install">Install<a class="headerlink" href="#install" title="Permanent link">&para;</a></h2>
 <p>From the source checkout:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s1">'.[serve]'</span>
@@ -909,7 +955,7 @@
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>chatevent<span class="w"> </span>api<span class="w"> </span>query<span class="w"> </span>--source<span class="w"> </span>zulip<span class="w"> </span>--kind<span class="w"> </span>message.created<span class="w"> </span>--sort<span class="w"> </span>asc<span class="w"> </span>--limit<span class="w"> </span><span class="m">50</span>
 </code></pre></div>
 <p>Use <code>next_cursor</code> for another page or incremental resume. Legacy <code>GET /api/events</code> remains for clients, but its <code>next_since</code> is not a lossless checkpoint. Observatory multi-select and JSON condition groups run on the server before pagination. See <a href="../filtering/">Filtering and Views</a> for curl, Python, and saved-view examples, and <a href="../reference/">Reference</a> for endpoints.</p>
-<p>Voice capture retains metadata only, never summary or transcript content.</p>
+<p>Voice capture retains metadata only, never summary or transcript content. To emit custom events, stream live cursors, or wake Hermes, Codex, Antigravity, Claude Code, Gemini CLI, and Webhooks on matching events, see <a href="../triggers/">Event triggers</a>.</p>
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>Pause collectors and make a consistent SQLite backup first. Version 0.3.0 additively migrates sequences, views, subscription identities, and capture ownership without rewriting existing event bodies or keys. Legacy ownership is snapshotted once from existing subscriptions; records with no known owner are admin-only. Upgrade the server and all collector processes together before resuming capture. Do not keep older writers that bypass the new ownership constraints.</p>
 
@@ -970,7 +1016,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

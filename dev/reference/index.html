@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -298,6 +298,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  事件触发
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../platform-actions/" class="md-tabs__link">
         
   
@@ -512,6 +531,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    事件触发
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../platform-actions/" class="md-nav__link">
         
   
@@ -557,10 +603,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
             
   
   
@@ -578,8 +624,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -891,6 +937,11 @@
 <td>结构化过滤、<code>sort=asc|desc</code>、<code>cursor</code>、<code>limit</code>，返回 <code>next_cursor</code>/<code>has_more</code></td>
 </tr>
 <tr>
+<td><code>GET /api/stream</code></td>
+<td><code>chatevent watch</code></td>
+<td>按不可变序号游标的 SSE / NDJSON 增量事件流</td>
+</tr>
+<tr>
 <td><code>GET /api/events</code></td>
 <td><code>chatevent api events</code></td>
 <td>兼容旧简写参数；<code>next_since</code> 不能无损续读</td>
@@ -902,8 +953,8 @@
 </tr>
 <tr>
 <td><code>POST /api/events</code></td>
-<td><code>chatevent api record-json</code></td>
-<td>写已规范化事件，需授权</td>
+<td><code>chatevent api record-json</code> / <code>chatevent emit</code></td>
+<td>写已规范化事件或通用事件流，需授权</td>
 </tr>
 <tr>
 <td><code>GET /api/views</code></td>
@@ -951,6 +1002,11 @@
 <td>能力目录，不证明 collector 接通</td>
 </tr>
 <tr>
+<td><code>GET/POST/DELETE /api/triggers*</code></td>
+<td><code>chatevent trigger *</code></td>
+<td>受控 Producer 审批与多框架唤醒调度</td>
+</tr>
+<tr>
 <td><code>POST /webhooks/discourse</code></td>
 <td>—</td>
 <td>wrapped payload；可配置 raw-body HMAC</td>
@@ -967,7 +1023,7 @@
 <h2 id="_3">权限和采集<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <p>配置用户或管理员 token 后，member 的事件列表、详情、结构化查询、stats 仅含捕获时归属自己的行；无 owner 的旧事件仅 admin 可见。订阅 ID 的 owner 绑定不可转移，历史事件权限也不随订阅删除转移。member 视图按 owner 隔离，admin 可查看和管理全部；提交的 owner ID 不决定新视图归属；写入事件时 member 必须使用自有订阅。Cookie 写操作需要 CSRF；API token 不需要。无任何认证配置的本地开发模式保留匿名行为，必须只在可信本地使用。原始 payload 只向获授权读取者返回。</p>
 <p>Discourse hook 配置签名密钥后，必须同时配置 <code>CHATEVENT_DISCOURSE_INSTANCE</code> 和 <code>CHATEVENT_DISCOURSE_SUBSCRIPTION_ID</code>；缺少绑定时返回 503，不入库。密钥由 <code>CHATEVENT_DISCOURSE_WEBHOOK_SECRET_FILE</code> 或 <code>CHATEVENT_DISCOURSE_WEBHOOK_SECRET</code> 提供；按原始请求体验证 SHA-256 HMAC，实例 header 不能自行指定归属。其他 webhook 使用授权 ingest 凭据。<code>capture zulip-once</code> 是有界官方队列读取，<code>capture subscription-once</code> 是仅消息创建的 topic 游标回填；<code>capture discourse-topic-backfill</code> 是当前对象只读快照。覆盖矩阵见<a href="../platform-actions/">平台动作</a>。</p>
-<p>ChatEvent 不提供 Agent runner、唤醒派发、任务队列、分配或通用写平台网关。<code>chatevent --tree</code> 与 <code>chatevent --tree-brief</code> 由 ChatStyle 渲染；完整实测树见<a href="../cli-tree/">CLI 树</a>。</p>
+<p>通过 <code>POST /api/triggers</code> 注册脚本 Producer 或宿主机执行型唤醒目标（<code>codex</code>、<code>antigravity</code>、<code>claude</code>、<code>gemini</code>、<code>command</code>）要求 <code>admin</code> 角色；唤醒协议与防重放规范见<a href="../triggers/">事件触发</a>。<code>chatevent --tree</code> 与 <code>chatevent --tree-brief</code> 由 ChatStyle 渲染；完整实测树见<a href="../cli-tree/">CLI 树</a>。</p>
 
 
 
@@ -1026,7 +1082,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
