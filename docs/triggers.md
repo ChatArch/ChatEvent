@@ -58,8 +58,8 @@ HTTP 客户端也可直接订阅 `GET /api/stream?source=ci&cursor=<cursor>` 获
 | `target.kind` | 适用框架 / 场景 | 核心 `target.config` 字段 | 触发行为 |
 | --- | --- | --- | --- |
 | `hermes` | Hermes 聊天网关（飞书 / 企微等主对话或 `/t` 话题） | `chat_id`（或 `session_key`），可选 `thread_id`、`platform`、`wake_url`、`secret_ref` | 发送 `HMAC-SHA256` 签名请求至本地回调端点，唤醒原主对话或原 `/t` 话题 |
-| `codex` | Codex CLI / App Server 本地工程任务 | `cwd`，可选 `thread_id`、`sandbox`、`model`、`timeout_seconds` | 在授权工作目录执行 `codex exec`（或 `resume <thread_id>`）并记录投递回执 |
-| `antigravity` | Antigravity (`agy`) 会话续跑或新建 | `cwd` 或 `conversation_id`，可选 `timeout_seconds` | 调用 `agy [--conversation <id>] --print ... --output-format json` |
+| `codex` | Codex CLI / App Server 本地工程任务 | `cwd`，可选 `mode`（`exec` \| `app_server`）、`thread_id`、`title`、`sandbox`、`approval_policy`、`model`、`effort`、`timeout_seconds` | `exec` 模式执行 `codex exec`；`app_server` 模式通过短时 stdio JSON-RPC 新建/续接持久化线程并返回 `codex://threads/<id>` |
+| `antigravity` | Antigravity 桌面 Sidecar 或 `agy` CLI 会话 | `mode: "desktop_sidecar"`（可选 `wake_url`、`secret_ref`、`conversation_id`、`model`）或 `mode: "cli"`（`cwd` / `conversation_id`，可选 `model`、`effort`、`agent_mode`、`sandbox`、`project`） | `desktop_sidecar` 发送 `HMAC-SHA256` 签名请求至本地官方 Sidecar（`agentapi`）；`cli` 调用 `agy --print --output-format json` |
 | `claude` | Claude Code (`claude`) 非交互工程回合 | `cwd`，可选 `resume_id`、`session_id`、`permission_mode`、`model` | 调用 `claude -p --bare --output-format json`（关闭 `stdin`） |
 | `gemini` | Gemini CLI (`gemini`) 非交互分析或编辑 | `cwd`，可选 `resume_id`、`approval_mode`、`model` | 调用 `gemini --output-format json -p`（关闭 `stdin`） |
 | `webhook` | 任意外部 Agent 服务、LangGraph 或自建网关 | `url`，可选 `secret_ref`、`timeout_seconds` | POST 标准事件与渲染后提示词；配置 `secret_ref` 时附带 `HMAC-SHA256` 签名头 |
@@ -117,6 +117,22 @@ chatevent trigger approve arxiv-watch
 ```bash
 chatevent trigger ensure-secret --secret-ref hermes-wake
 chatevent trigger daemon --interval 3
+```
+
+如需一次性直接唤醒任意已配置目标（无需先注册持久规则），可使用 `chatevent trigger wake`：
+
+```bash
+# 直接通过 Codex App Server 创建持久线程
+chatevent trigger wake \
+  --target-kind codex \
+  --target-json '{"mode":"app_server","cwd":"/path/to/repo","title":"一次性诊断","sandbox":"read-only"}' \
+  --prompt "只回复一句确认信息。" --raw-prompt
+
+# 直接唤醒 Antigravity（desktop_sidecar 或 cli 模式）
+chatevent trigger wake \
+  --target-kind antigravity \
+  --target-json '{"mode":"desktop_sidecar"}' \
+  --prompt "查看当前任务状态并总结。" --raw-prompt
 ```
 
 ## 安全鉴权与防注入边界

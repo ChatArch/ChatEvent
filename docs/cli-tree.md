@@ -62,6 +62,7 @@ chatevent
 │   ├── resume <ID> [--db DB]  # Resume a paused trigger (verifying script SHA256).
 │   ├── show <ID> [--db DB]  # Show one trigger, linked producer, and script preview.
 │   ├── test <ID> [--db DB]  # Dry-run a trigger or producer once without waking targets.
-│   └── tick [--db DB]  # Run one bounded producer + trigger evaluation pass.
+│   ├── tick [--db DB]  # Run one bounded producer + trigger evaluation pass.
+│   └── wake [--target-kind TARGET-KIND] [--target-json TARGET-JSON] [--prompt PROMPT] [--prompt-file PROMPT-FILE] [--name NAME] [--source SOURCE] [--kind KIND] [--raw-prompt] [--db DB]  # Dispatch one direct multi-runtime wake turn (codex, antigravity, hermes, claude, gemini, webhook, command).
 └── watch [--db DB] [--base-url BASE-URL] [--view-id VIEW-ID] [--filter-json FILTER-JSON] [--filter-file FILTER-FILE] [--source SOURCE] [--kind KIND] [--subscription-id SUBSCRIPTION-ID] [--cursor CURSOR] [--cursor-file CURSOR-FILE] [--from-start] [--poll-interval POLL-INTERVAL] [--limit LIMIT] [--max-events MAX-EVENTS] [--timeout TIMEOUT] [--api-timeout API-TIMEOUT] [--admin-token ADMIN-TOKEN] [--username USERNAME] [--password-file PASSWORD-FILE]  # Stream matching events incrementally as NDJSON using monotonic sequence cursors.
 ```

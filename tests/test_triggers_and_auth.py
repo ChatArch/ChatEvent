@@ -371,3 +371,163 @@ def test_claude_and_gemini_wake_target_adapters() -> None:
         assert by_trig["claude-review"]["response"]["session_id"] == "claude-sess-42"
         assert by_trig["gemini-triage"]["status"] == "succeeded"
         assert by_trig["gemini-triage"]["response"]["session_id"] == "gemini-sess-99"
+
+
+def test_codex_app_server_and_antigravity_desktop_sidecar_and_cli_wake(tmp_path: Path, monkeypatch) -> None:
+    """Verify Codex app_server stdio JSON-RPC, Antigravity desktop_sidecar HMAC, and `trigger wake` CLI."""
+
+    import http.server
+    import threading
+    from chatevent.cli import main as cli_main
+
+    home = tmp_path / "chatarch"
+    monkeypatch.setenv("CHATARCH_HOME", str(home))
+    monkeypatch.setenv("ANTIGRAVITY_CSRF_TOKEN", "should-be-stripped")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")  # ensures loopback bypasses proxy
+
+    # 1. Mock `codex app-server --listen stdio://`
+    fake_codex = tmp_path / "fake-codex"
+    fake_codex.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "assert 'ANTIGRAVITY_CSRF_TOKEN' not in os.environ\n"
+        "assert sys.argv[1:4] == ['app-server', '--listen', 'stdio://']\n"
+        "for raw in sys.stdin:\n"
+        "    msg = json.loads(raw)\n"
+        "    m = msg.get('method')\n"
+        "    rid = msg.get('id')\n"
+        "    if m == 'initialize':\n"
+        "        print(json.dumps({'id': rid, 'result': {'ok': True}}), flush=True)\n"
+        "    elif m == 'thread/start':\n"
+        "        print(json.dumps({'id': rid, 'result': {'thread': {'id': 'thr-app-001'}, 'model': msg['params'].get('model')}}), flush=True)\n"
+        "    elif m == 'thread/name/set':\n"
+        "        print(json.dumps({'id': rid, 'result': {}}), flush=True)\n"
+        "    elif m == 'turn/start':\n"
+        "        print(json.dumps({'id': rid, 'result': {'turn': {'id': 'turn-001'}}}), flush=True)\n"
+        "        print(json.dumps({'method': 'item/completed', 'params': {'turnId': 'turn-001', 'item': {'id': 'm1', 'type': 'agentMessage', 'phase': 'final_answer', 'text': 'CODEX_APP_OK'}}}), flush=True)\n"
+        "        print(json.dumps({'method': 'turn/completed', 'params': {'turn': {'id': 'turn-001', 'status': 'completed'}}}), flush=True)\n",
+        encoding="utf-8",
+    )
+    fake_codex.chmod(0o755)
+
+    # 2. Mock Antigravity Desktop Sidecar HMAC receiver
+    secret = ensure_wake_secret("antigravity-wake", chatarch_home=home, create=True)
+    replay = NonceReplayCache()
+    received: list[dict] = []
+
+    class SidecarHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length)
+            ok, code, reason = verify_wake_request(secret, raw, self.headers, replay_cache=replay)
+            if not ok:
+                body = json.dumps({"ok": False, "error": reason}).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            payload = json.loads(raw.decode("utf-8"))
+            received.append(payload)
+            body = json.dumps({"ok": True, "action": payload["action"], "conversation_id": "ag-desk-001"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SidecarHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    try:
+        db = home / "chatevent" / "events.db"
+        estore = EventStore(db)
+        tstore = TriggerStore(estore, chatarch_home=home)
+        engine = TriggerEngine(tstore, chatarch_home=home)
+
+        tstore.register_watch_bundle(
+            trigger_id="codex-app",
+            name="Codex App Server Task",
+            target=WakeTargetSpec(
+                kind="codex",
+                config={
+                    "mode": "app_server",
+                    "codex_bin": str(fake_codex),
+                    "cwd": str(tmp_path),
+                    "model": "gpt-6.1-sol",
+                    "effort": "low",
+                    "sandbox": "read-only",
+                },
+            ),
+            match=TriggerMatchSpec(source="hermes", kind="delegate.codex"),
+            require_approval=False,
+        )
+        tstore.register_watch_bundle(
+            trigger_id="ag-desktop",
+            name="Antigravity Desktop Sidecar Task",
+            target=WakeTargetSpec(
+                kind="antigravity",
+                config={
+                    "mode": "desktop_sidecar",
+                    "wake_url": f"http://127.0.0.1:{port}/v1/chatevent/wake",
+                    "secret_ref": "antigravity-wake",
+                    "model": "flash",
+                },
+            ),
+            match=TriggerMatchSpec(source="hermes", kind="delegate.ag"),
+            require_approval=False,
+        )
+        estore.record_event(build_custom_event(kind="delegate.codex", source="hermes", event_id="c1"))
+        estore.record_event(build_custom_event(kind="delegate.ag", source="hermes", event_id="a1"))
+        tick = engine.tick_once(now=1000.0)
+        by_trig = {d["trigger_id"]: d for d in tick["deliveries"]}
+
+        assert by_trig["codex-app"]["status"] == "succeeded"
+        assert by_trig["codex-app"]["response"]["thread_id"] == "thr-app-001"
+        assert by_trig["codex-app"]["response"]["reply"] == "CODEX_APP_OK"
+
+        assert by_trig["ag-desktop"]["status"] == "succeeded"
+        assert by_trig["ag-desktop"]["response"]["conversation_id"] == "ag-desk-001"
+        assert received and received[0]["action"] == "new" and received[0]["model"] == "flash"
+
+        # 3. Direct one-shot CLI `chatevent trigger wake --raw-prompt`
+        import io
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main(
+                [
+                    "trigger",
+                    "wake",
+                    "--target-kind",
+                    "antigravity",
+                    "--target-json",
+                    json.dumps(
+                        {
+                            "mode": "desktop_sidecar",
+                            "wake_url": f"http://127.0.0.1:{port}/v1/chatevent/wake",
+                            "secret_ref": "antigravity-wake",
+                            "conversation_id": "11111111-2222-3333-4444-555555555555",
+                        }
+                    ),
+                    "--prompt",
+                    "hello follow-up",
+                    "--raw-prompt",
+                    "--db",
+                    str(db),
+                ]
+            )
+        wake_out = json.loads(buf.getvalue())
+        assert wake_out["ok"] is True
+        assert wake_out["receipt"]["conversation_id"] == "11111111-2222-3333-4444-555555555555"
+        assert received[-1]["action"] == "send"
+        assert received[-1]["prompt"] == "hello follow-up"
+    finally:
+        srv.shutdown()
+        srv.server_close()

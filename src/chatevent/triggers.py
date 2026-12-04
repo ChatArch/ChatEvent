@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections import OrderedDict
@@ -54,8 +55,24 @@ ProducerMode = Literal["poll", "stream"]
 
 DEFAULT_HERMES_WAKE_URL = "http://127.0.0.1:18791/v1/chatevent/wake"
 DEFAULT_HERMES_SECRET_REF = "hermes-wake"
+DEFAULT_ANTIGRAVITY_WAKE_URL = "http://127.0.0.1:18792/v1/chatevent/wake"
+DEFAULT_ANTIGRAVITY_SECRET_REF = "antigravity-wake"
 MAX_WAKE_BODY_BYTES = 262_144
 DEFAULT_MAX_SKEW_SECONDS = 300
+
+_HOST_STRIPPED_ENV_KEYS = (
+    "ANTIGRAVITY_LS_ADDRESS",
+    "ANTIGRAVITY_CSRF_TOKEN",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_PROJECT_ID",
+    "CODEX_APP_TOOLS_PIPE_PATH",
+    "CODEX_THREAD_ID",
+    "CODEX_TURN_ID",
+    "CODEX_SESSION_ID",
+    "CODEX_PARENT_THREAD_ID",
+    "CODEX_CALL_ID",
+    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+)
 
 _SAFE_BASE_ENV_KEYS = (
     "PATH",
@@ -407,8 +424,13 @@ class WakeTargetSpec(BaseModel):
                 raise ValueError("codex target requires 'cwd'")
             cfg.setdefault("sandbox", "workspace-write")
         elif self.kind == "antigravity":
-            if not str(cfg.get("cwd") or "").strip() and not str(cfg.get("conversation_id") or "").strip():
-                raise ValueError("antigravity target requires 'cwd' or 'conversation_id'")
+            mode = str(cfg.get("mode") or ("desktop_sidecar" if cfg.get("wake_url") else "cli")).strip().lower()
+            if mode == "desktop_sidecar":
+                cfg["mode"] = "desktop_sidecar"
+                cfg.setdefault("wake_url", os.environ.get("CHATEVENT_ANTIGRAVITY_WAKE_URL", DEFAULT_ANTIGRAVITY_WAKE_URL))
+                cfg.setdefault("secret_ref", DEFAULT_ANTIGRAVITY_SECRET_REF)
+            elif not str(cfg.get("cwd") or "").strip() and not str(cfg.get("conversation_id") or "").strip():
+                raise ValueError("antigravity target requires 'cwd' or 'conversation_id' (or mode='desktop_sidecar')")
         elif self.kind == "claude":
             if not str(cfg.get("cwd") or "").strip():
                 raise ValueError("claude target requires 'cwd'")
@@ -1191,6 +1213,18 @@ def render_trigger_prompt(trigger: TriggerSpec, stored: StoredEvent) -> str:
     return "\n\n".join(parts)
 
 
+def _external_agent_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in _HOST_STRIPPED_ENV_KEYS:
+        env.pop(key, None)
+    return env
+
+
+def _is_loopback_url(url: str) -> bool:
+    host = (urllib.parse.urlparse(url).hostname or "").strip().lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
 def _post_signed_json(
     url: str,
     payload: dict[str, Any],
@@ -1208,7 +1242,12 @@ def _post_signed_json(
 
     req = urllib.request.Request(url, data=raw_body, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if _is_loopback_url(url):
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            resp_ctx = opener.open(req, timeout=timeout)
+        else:
+            resp_ctx = urllib.request.urlopen(req, timeout=timeout)
+        with resp_ctx as resp:
             body_text = resp.read().decode("utf-8", errors="replace")
             parsed = json.loads(body_text) if body_text.strip() else {}
             return {"ok": 200 <= resp.status < 300, "http_status": resp.status, "body": parsed}
@@ -1264,6 +1303,173 @@ def _dispatch_hermes_target(
     return res
 
 
+def _extract_codex_reply(items: list[dict[str, Any]]) -> str:
+    messages = [item for item in items if item.get("type") == "agentMessage"]
+    final = [item for item in messages if item.get("phase") == "final_answer"]
+    return "\n".join(str(item.get("text") or "") for item in (final or messages)).strip()
+
+
+def _run_codex_app_server_turn(
+    *,
+    codex_bin: str,
+    cwd: Path,
+    prompt: str,
+    model: str | None,
+    effort: str | None,
+    sandbox: str,
+    approval_policy: str,
+    title: str | None,
+    thread_id: str | None,
+    timeout: float,
+) -> dict[str, Any]:
+    """Run one bounded stdio JSON-RPC turn against ephemeral `codex app-server`."""
+
+    proc = subprocess.Popen(
+        [codex_bin, "app-server", "--listen", "stdio://"],
+        cwd=str(cwd),
+        env=_external_agent_env(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        start_new_session=(os.name == "posix"),
+    )
+    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+
+    deadline = time.monotonic() + max(5.0, float(timeout))
+    req_counter = 0
+    done_turns: dict[str, dict[str, Any]] = {}
+    completed_items: dict[tuple[str | None, str | None], dict[str, Any]] = {}
+
+    def _send(msg: dict[str, Any]) -> None:
+        proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        proc.stdin.flush()
+
+    def _recv() -> dict[str, Any]:
+        if time.monotonic() > deadline:
+            raise TimeoutError("codex app-server deadline exceeded")
+        raw = proc.stdout.readline()
+        if not raw:
+            err_tail = proc.stderr.read()[:500]
+            raise RuntimeError(f"codex app-server closed stdout unexpectedly: {err_tail}")
+        msg = json.loads(raw)
+        if not isinstance(msg, dict):
+            raise RuntimeError("codex app-server returned non-object JSON")
+        method = msg.get("method")
+        params = msg.get("params") or {}
+        if method and "id" in msg:
+            _send(
+                {
+                    "id": msg["id"],
+                    "error": {
+                        "code": -32601,
+                        "message": "ChatEvent app_server client does not handle interactive tools or approvals",
+                    },
+                }
+            )
+        elif method == "turn/completed":
+            turn_obj = params.get("turn") or {}
+            if turn_obj.get("id"):
+                done_turns[str(turn_obj["id"])] = turn_obj
+        elif method == "item/completed":
+            item = params.get("item") or {}
+            if item.get("type") == "agentMessage":
+                completed_items[(params.get("turnId"), item.get("id"))] = item
+        return msg
+
+    def _call(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        nonlocal req_counter
+        req_counter += 1
+        rid = req_counter
+        _send({"id": rid, "method": method, "params": params})
+        while True:
+            msg = _recv()
+            if msg.get("id") == rid and "method" not in msg:
+                if "error" in msg:
+                    raise RuntimeError(f"{method}: {msg['error']}")
+                return msg.get("result") or {}
+
+    try:
+        _call(
+            "initialize",
+            {
+                "clientInfo": {"name": "chatevent_codex_trigger", "version": "1.0.0"},
+                "capabilities": {"experimentalApi": True},
+            },
+        )
+        _send({"method": "initialized", "params": {}})
+
+        effective: dict[str, Any] = {}
+        if thread_id:
+            resumed = _call("thread/resume", {"threadId": thread_id})
+            resolved_thread_id = str((resumed.get("thread") or {}).get("id") or thread_id)
+            effective = {k: resumed.get(k) for k in ("model", "reasoningEffort", "cwd", "approvalPolicy", "sandbox") if k in resumed}
+        else:
+            start_params: dict[str, Any] = {
+                "cwd": str(cwd),
+                "runtimeWorkspaceRoots": [str(cwd)],
+                "approvalPolicy": approval_policy,
+                "sandbox": sandbox,
+                "ephemeral": False,
+            }
+            if model:
+                start_params["model"] = model
+            if effort:
+                start_params["config"] = {"model_reasoning_effort": effort}
+            created = _call("thread/start", start_params)
+            resolved_thread_id = str((created.get("thread") or {}).get("id") or "")
+            if not resolved_thread_id:
+                raise RuntimeError("codex app-server thread/start missing thread.id")
+            effective = {k: created.get(k) for k in ("model", "reasoningEffort", "cwd", "approvalPolicy", "sandbox") if k in created}
+            if title:
+                _call("thread/name/set", {"threadId": resolved_thread_id, "name": title})
+
+        turn_params: dict[str, Any] = {
+            "threadId": resolved_thread_id,
+            "input": [{"type": "text", "text": prompt}],
+        }
+        if model:
+            turn_params["model"] = model
+        if effort:
+            turn_params["effort"] = effort
+        started = _call("turn/start", turn_params)
+        turn_id = str((started.get("turn") or {}).get("id") or "")
+        if not turn_id:
+            raise RuntimeError("codex app-server turn/start missing turn.id")
+
+        while turn_id not in done_turns:
+            _recv()
+
+        turn_obj = done_turns[turn_id]
+        status = str(turn_obj.get("status") or "")
+        if status != "completed":
+            raise RuntimeError(f"codex turn ended as {status}: {turn_obj.get('error')}")
+        msgs = [item for (tid, _), item in completed_items.items() if tid == turn_id]
+        reply = _extract_codex_reply(msgs or turn_obj.get("items") or [])
+        return {
+            "target": "codex",
+            "mode": "app_server",
+            "returncode": 0,
+            "cwd": str(cwd),
+            "thread_id": resolved_thread_id,
+            "url": f"codex://threads/{resolved_thread_id}",
+            "turn_id": turn_id,
+            "turn_status": status,
+            "effective": effective,
+            "reply": reply,
+        }
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            _terminate_process_group(proc)
+
+
 def _dispatch_codex_target(
     trigger: TriggerSpec,
     stored: StoredEvent,
@@ -1271,7 +1477,7 @@ def _dispatch_codex_target(
     *,
     tstore: TriggerStore,
 ) -> dict[str, Any]:
-    """Trigger local Codex CLI / App Server task in authorized cwd (reusing codex trigger contract)."""
+    """Trigger local Codex via App Server JSON-RPC (`mode='app_server'`) or `codex exec`."""
 
     cfg = trigger.target.config
     cwd = Path(str(cfg["cwd"])).expanduser().resolve()
@@ -1280,26 +1486,60 @@ def _dispatch_codex_target(
 
     codex_bin = str(cfg.get("codex_bin") or shutil.which("codex") or "codex")
     sandbox = str(cfg.get("sandbox") or "workspace-write")
+    approval_policy = str(cfg.get("approval_policy") or "never")
     timeout = float(cfg.get("timeout_seconds") or 180.0)
-    thread_id = str(cfg.get("thread_id") or "").strip()
+    thread_id = str(cfg.get("thread_id") or "").strip() or None
+    mode = str(cfg.get("mode") or "exec").strip().lower()
 
-    argv = [codex_bin, "exec", "--cd", str(cwd), "--sandbox", sandbox, "--skip-git-repo-check"]
-    if cfg.get("model"):
-        argv.extend(["--model", str(cfg["model"])])
+    if mode == "app_server":
+        receipt = _run_codex_app_server_turn(
+            codex_bin=codex_bin,
+            cwd=cwd,
+            prompt=prompt,
+            model=str(cfg["model"]) if cfg.get("model") else None,
+            effort=str(cfg["effort"]) if cfg.get("effort") else None,
+            sandbox=sandbox,
+            approval_policy=approval_policy,
+            title=str(cfg.get("title") or trigger.name or "").strip() or None,
+            thread_id=thread_id,
+            timeout=timeout,
+        )
+        receipt_file = tstore.runtime_paths.deliveries_dir / f"codex-{trigger.id}-{stored.sequence or 0}.json"
+        _write_strict_private_file(receipt_file, json.dumps(receipt, ensure_ascii=False, indent=2))
+        return receipt
+
     if thread_id:
-        argv.extend(["resume", thread_id, prompt])
+        argv = [
+            codex_bin,
+            "exec",
+            "resume",
+            "--skip-git-repo-check",
+            "-c",
+            f'sandbox_mode="{sandbox}"',
+            "-c",
+            f'approval_policy="{approval_policy}"',
+        ]
+        if cfg.get("model"):
+            argv.extend(["--model", str(cfg["model"])])
+        argv.extend([thread_id, prompt])
     else:
+        argv = [codex_bin, "exec", "--cd", str(cwd), "--sandbox", sandbox, "--skip-git-repo-check"]
+        if cfg.get("model"):
+            argv.extend(["--model", str(cfg["model"])])
         argv.append(prompt)
 
     proc = subprocess.run(
         argv,
         cwd=str(cwd),
+        env=_external_agent_env(),
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=timeout,
     )
     receipt = {
         "target": "codex",
+        "mode": "exec",
         "returncode": proc.returncode,
         "cwd": str(cwd),
         "stdout_tail": (proc.stdout or "")[-1000:],
@@ -1318,23 +1558,73 @@ def _dispatch_antigravity_target(
     prompt: str,
     *,
     tstore: TriggerStore,
+    chatarch_home: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Trigger Antigravity CLI headless turn (`agy --print`, with optional `--conversation <id>`)."""
+    """Trigger Antigravity via official Desktop Sidecar (`mode='desktop_sidecar'`) or `agy` CLI (`mode='cli'`)."""
 
     cfg = trigger.target.config
-    agy_bin = str(cfg.get("agy_bin") or shutil.which("agy") or "agy")
+    mode = str(cfg.get("mode") or ("desktop_sidecar" if cfg.get("wake_url") else "cli")).strip().lower()
+    conversation_id = str(cfg.get("conversation_id") or "").strip()
+
+    if mode == "desktop_sidecar":
+        wake_url = str(cfg.get("wake_url") or DEFAULT_ANTIGRAVITY_WAKE_URL)
+        secret_ref = str(cfg.get("secret_ref") or DEFAULT_ANTIGRAVITY_SECRET_REF)
+        secret = ensure_wake_secret(secret_ref, chatarch_home=chatarch_home, create=False)
+        timeout = float(cfg.get("timeout_seconds") or 60.0)
+        body: dict[str, Any] = {
+            "action": "send" if conversation_id else "new",
+            "prompt": prompt,
+            "trigger_id": trigger.id,
+            "trigger_name": trigger.name,
+        }
+        if conversation_id:
+            body["conversation_id"] = conversation_id
+        if cfg.get("model"):
+            body["model"] = str(cfg["model"])
+        res = _post_signed_json(wake_url, body, secret=secret, timeout=timeout)
+        body_obj = res.get("body") if isinstance(res.get("body"), dict) else {}
+        receipt = {
+            "target": "antigravity",
+            "mode": "desktop_sidecar",
+            "ok": bool(res.get("ok")) and bool(body_obj.get("ok", True)),
+            "http_status": res.get("http_status"),
+            "conversation_id": conversation_id or body_obj.get("conversation_id"),
+            "body": body_obj,
+        }
+        receipt_file = tstore.runtime_paths.deliveries_dir / f"agy-sidecar-{trigger.id}-{stored.sequence or 0}.json"
+        _write_strict_private_file(receipt_file, json.dumps(receipt, ensure_ascii=False, indent=2))
+        if not receipt["ok"]:
+            raise RuntimeError(f"antigravity desktop_sidecar wake rejected: {receipt}")
+        return receipt
+
+    agy_bin = str(cfg.get("agy_bin") or shutil.which("agy") or str(Path.home() / ".local/bin/agy"))
     cwd = Path(str(cfg.get("cwd") or Path.home())).expanduser().resolve()
     timeout = int(cfg.get("timeout_seconds") or 120)
-    conversation_id = str(cfg.get("conversation_id") or "").strip()
 
     argv = [agy_bin]
     if conversation_id:
         argv.extend(["--conversation", conversation_id])
+    if cfg.get("model"):
+        argv.extend(["--model", str(cfg["model"])])
+    if cfg.get("effort"):
+        argv.extend(["--effort", str(cfg["effort"])])
+    if cfg.get("agent_mode"):
+        argv.extend(["--mode", str(cfg["agent_mode"])])
+    if cfg.get("project"):
+        argv.extend(["--project", str(cfg["project"])])
+    if cfg.get("sandbox"):
+        argv.append("--sandbox")
+    if cfg.get("dangerously_skip_permissions"):
+        argv.append("--dangerously-skip-permissions")
+    if cfg.get("disable_slash_commands"):
+        argv.append("--disable-slash-commands")
     argv.extend(["--print", prompt, "--output-format", "json", "--print-timeout", f"{timeout}s"])
 
     proc = subprocess.run(
         argv,
         cwd=str(cwd) if cwd.is_dir() else None,
+        env=_external_agent_env(),
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=float(timeout + 15),
@@ -1345,10 +1635,17 @@ def _dispatch_antigravity_target(
         parsed_out = json.loads(stdout_tail)
     except Exception:
         pass
+    reply_text = ""
+    if isinstance(parsed_out, dict):
+        raw_reply = parsed_out.get("response") or parsed_out.get("result") or ""
+        if isinstance(raw_reply, str):
+            reply_text = raw_reply.strip()
     receipt = {
         "target": "antigravity",
+        "mode": "cli",
         "returncode": proc.returncode,
         "conversation_id": conversation_id or (parsed_out.get("conversation_id") if isinstance(parsed_out, dict) else None),
+        "reply": reply_text,
         "output": parsed_out,
         "stderr_tail": (proc.stderr or "")[-500:],
     }
@@ -1549,7 +1846,7 @@ def dispatch_wake_target(
     if kind == "codex":
         return _dispatch_codex_target(trigger, stored, prompt, tstore=tstore)
     if kind == "antigravity":
-        return _dispatch_antigravity_target(trigger, stored, prompt, tstore=tstore)
+        return _dispatch_antigravity_target(trigger, stored, prompt, tstore=tstore, chatarch_home=chatarch_home)
     if kind == "claude":
         return _dispatch_claude_target(trigger, stored, prompt, tstore=tstore)
     if kind == "gemini":

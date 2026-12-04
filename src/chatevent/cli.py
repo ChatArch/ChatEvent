@@ -235,6 +235,23 @@ def _build_tree_command() -> click.Group:
             [_option("--secret-ref", metavar="NAME")],
         )
     )
+    trigger_group.add_command(
+        _command(
+            "wake",
+            "Dispatch one direct multi-runtime wake turn (codex, antigravity, hermes, claude, gemini, webhook, command).",
+            [
+                _option("--target-kind", metavar="hermes|codex|antigravity|claude|gemini|webhook|command"),
+                _option("--target-json", metavar="JSON"),
+                _option("--prompt", metavar="TEXT"),
+                _option("--prompt-file", metavar="FILE"),
+                _option("--name", metavar="NAME"),
+                _option("--source", metavar="SOURCE"),
+                _option("--kind", metavar="KIND"),
+                _option("--raw-prompt", is_flag=True),
+                _option("--db", metavar="DB"),
+            ],
+        )
+    )
     root.add_command(trigger_group)
 
     api = click.Group("api", help="Call a running ChatEvent REST API server.")
@@ -682,6 +699,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     trig_sec = trig_sub.add_parser("ensure-secret", help="ensure a 0600 shared HMAC wake secret exists")
     trig_sec.add_argument("--secret-ref", default="hermes-wake")
+
+    trig_wake = trig_sub.add_parser("wake", help="dispatch one direct multi-runtime wake turn")
+    trig_wake.add_argument(
+        "--target-kind",
+        required=True,
+        choices=("hermes", "codex", "antigravity", "claude", "gemini", "webhook", "command"),
+    )
+    trig_wake.add_argument("--target-json", required=True, help="JSON object for target.config")
+    trig_wake.add_argument("--prompt", default=None, help="Inline prompt text")
+    trig_wake.add_argument("--prompt-file", type=Path, default=None, help="UTF-8 prompt file")
+    trig_wake.add_argument("--name", default="manual-wake")
+    trig_wake.add_argument("--source", default="chatevent.wake")
+    trig_wake.add_argument("--kind", default="manual")
+    trig_wake.add_argument("--raw-prompt", action="store_true", help="Send prompt verbatim without event envelope wrapper")
+    trig_wake.add_argument("--db", type=Path, default=None)
 
     api = subparsers.add_parser("api", help="call a running ChatEvent REST API server")
     api_subparsers = api.add_subparsers(dest="api_command", required=True)
@@ -1617,5 +1649,48 @@ def main(argv: Sequence[str] | None = None) -> None:
             return
         if subcmd == "daemon":
             engine.run_daemon(poll_interval=args.interval)
+            return
+        if subcmd == "wake":
+            from .model import CaptureMode, ChatEvent, utc_now
+            from .store import StoredEvent
+            from .triggers import TriggerSpec, dispatch_wake_target
+
+            if args.prompt_file is not None:
+                prompt_text = args.prompt_file.read_text(encoding="utf-8").strip()
+            elif args.prompt is not None:
+                prompt_text = args.prompt.strip()
+            else:
+                raise SystemExit("provide --prompt or --prompt-file")
+            if not prompt_text:
+                raise SystemExit("prompt must be non-empty")
+
+            target_cfg = json.loads(args.target_json)
+            trig = TriggerSpec(
+                id="manual-wake",
+                name=args.name or "manual-wake",
+                target=WakeTargetSpec(kind=args.target_kind, config=target_cfg),
+                instructions=prompt_text,
+                prompt_template="{instructions}" if args.raw_prompt else "",
+            )
+            now_ts = utc_now()
+            ev = ChatEvent(
+                id=f"wake-{int(now_ts.timestamp())}",
+                source=args.source,
+                kind=args.kind,
+                occurred_at=now_ts,
+                capture_mode=CaptureMode.WEBHOOK,
+                payload={"summary": args.name or "manual-wake"},
+            )
+            dedupe_val = ev.dedupe_key() if callable(ev.dedupe_key) else ev.dedupe_key
+            stored = StoredEvent(
+                event=ev,
+                dedupe_key=dedupe_val,
+                sequence=0,
+                first_captured_at=now_ts.isoformat(),
+                last_captured_at=now_ts.isoformat(),
+                seen_count=1,
+            )
+            receipt = dispatch_wake_target(trig, stored, tstore=tstore)
+            _print_json({"ok": True, "target_kind": args.target_kind, "receipt": receipt})
             return
     raise SystemExit(f"unsupported command: {args.command}")

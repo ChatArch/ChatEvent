@@ -58,8 +58,8 @@ A single `Trigger` contract dispatches across multiple Agent frameworks and cust
 | `target.kind` | Runtime / Scenario | Key `target.config` fields | Wake behavior |
 | --- | --- | --- | --- |
 | `hermes` | Hermes chat gateway (Feishu / WeCom main chat or `/t` topic thread) | `chat_id` (or `session_key`), optional `thread_id`, `platform`, `wake_url`, `secret_ref` | Sends an `HMAC-SHA256` signed request to the loopback wake endpoint, routing to the exact chat or `/t` thread |
-| `codex` | Codex CLI / App Server workspace task | `cwd`, optional `thread_id`, `sandbox`, `model`, `timeout_seconds` | Runs `codex exec` (or `resume <thread_id>`) in the authorized directory and records a delivery receipt |
-| `antigravity` | Antigravity (`agy`) conversation turn | `cwd` or `conversation_id`, optional `timeout_seconds` | Invokes `agy [--conversation <id>] --print ... --output-format json` |
+| `codex` | Codex CLI / App Server workspace task | `cwd`, optional `mode` (`exec` \| `app_server`), `thread_id`, `title`, `sandbox`, `approval_policy`, `model`, `effort`, `timeout_seconds` | `exec` runs `codex exec`; `app_server` creates/resumes a persistent thread over ephemeral stdio JSON-RPC and returns `codex://threads/<id>` |
+| `antigravity` | Antigravity Desktop Sidecar or `agy` CLI conversation | `mode: "desktop_sidecar"` (optional `wake_url`, `secret_ref`, `conversation_id`, `model`) or `mode: "cli"` (`cwd` / `conversation_id`, optional `model`, `effort`, `agent_mode`, `sandbox`, `project`) | `desktop_sidecar` sends an `HMAC-SHA256` signed request to the official local Sidecar (`agentapi`); `cli` invokes `agy --print --output-format json` |
 | `claude` | Claude Code (`claude`) headless turn | `cwd`, optional `resume_id`, `session_id`, `permission_mode`, `model` | Invokes `claude -p --bare --output-format json` with `stdin` closed |
 | `gemini` | Gemini CLI (`gemini`) headless turn | `cwd`, optional `resume_id`, `approval_mode`, `model` | Invokes `gemini --output-format json -p` with `stdin` closed |
 | `webhook` | Any external Agent server, LangGraph app, or custom gateway | `url`, optional `secret_ref`, `timeout_seconds` | POSTs normalized event and rendered prompt; attaches `HMAC-SHA256` headers when `secret_ref` is set |
@@ -117,6 +117,22 @@ Run the lightweight scheduler loop (typically supervised by `launchd` or `system
 ```bash
 chatevent trigger ensure-secret --secret-ref hermes-wake
 chatevent trigger daemon --interval 3
+```
+
+To dispatch a single immediate wake turn across any supported target without registering a persistent trigger, use `chatevent trigger wake`:
+
+```bash
+# Create a persistent Codex thread via ephemeral App Server JSON-RPC
+chatevent trigger wake \
+  --target-kind codex \
+  --target-json '{"mode":"app_server","cwd":"/path/to/repo","title":"One-shot triage","sandbox":"read-only"}' \
+  --prompt "Reply with one confirmation sentence." --raw-prompt
+
+# Wake Antigravity (desktop_sidecar or cli mode)
+chatevent trigger wake \
+  --target-kind antigravity \
+  --target-json '{"mode":"desktop_sidecar"}' \
+  --prompt "Summarize current task state." --raw-prompt
 ```
 
 ## Security authentication and prompt-injection boundaries
