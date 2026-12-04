@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -298,6 +298,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  事件触发
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../platform-actions/" class="md-tabs__link">
         
   
@@ -512,6 +531,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    事件触发
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../platform-actions/" class="md-nav__link">
         
   
@@ -557,10 +603,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
             
   
   
@@ -578,8 +624,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -799,13 +845,31 @@
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── x-status [--db DB] [--url URL] [--timeout TIMEOUT] [--subscription-id SUBSCRIPTION-ID] [--proxy-env-file PROXY-ENV-FILE]  # Capture one public X status URL through the web/oEmbed path.
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   ├── x-user [--db DB] [--handle HANDLE] [--limit LIMIT] [--days DAYS] [--timeout TIMEOUT] [--subscription-id SUBSCRIPTION-ID] [--proxy-env-file PROXY-ENV-FILE]  # Capture recent public posts from one X user page.
 <a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   └── zulip-once [--db DB] [--env-file ENV-FILE] [--stream STREAM] [--topic TOPIC] [--content CONTENT] [--timeout TIMEOUT] [--subscription-id SUBSCRIPTION-ID]  # Official Zulip event-queue capture pass.
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── paths [--json]  # Show ChatArch-owned runtime paths.
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>├── platforms [--json]  # List supported platforms and action kinds.
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>├── record-json &lt;FILE&gt; [--db DB]  # Validate and write one local ChatEvent JSON file.
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>├── schema &lt;EVENT|SUBSCRIPTION&gt;  # Print local JSON Schema contracts.
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>└── serve [--host HOST] [--port PORT] [--db DB]  # Run the local Event Observatory and REST API.
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── community  # Operate the opt-in community capture and dispatch companion.
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── serve [--config CONFIG]  # Run companion.
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── status [--config CONFIG]  # Show private state counters.
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   └── worker [--config CONFIG]  # Run an outbound agent worker.
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>├── emit [--kind KIND] [--source SOURCE] [--id ID] [--dedupe-seed DEDUPE-SEED] [--capture-mode CAPTURE-MODE] [--instance INSTANCE] [--subscription-id SUBSCRIPTION-ID] [--target TARGET] [--conversation-id CONVERSATION-ID] [--subject-id SUBJECT-ID] [--subject-type SUBJECT-TYPE] [--actor-id ACTOR-ID] [--actor-display ACTOR-DISPLAY] [--actor-role ACTOR-ROLE] [--url URL] [--summary SUMMARY] [--payload-json PAYLOAD-JSON] [--metadata-json METADATA-JSON] [--tag TAG] [--stdin] [--db DB] [--base-url BASE-URL] [--timeout TIMEOUT] [--admin-token ADMIN-TOKEN] [--username USERNAME] [--password-file PASSWORD-FILE]  # Emit one generic ChatEvent or a stdin NDJSON stream into local SQLite or a remote server.
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── paths [--json]  # Show ChatArch-owned runtime paths.
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>├── platforms [--json]  # List supported platforms and action kinds.
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>├── record-json &lt;FILE&gt; [--db DB]  # Validate and write one local ChatEvent JSON file.
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>├── schema &lt;EVENT|SUBSCRIPTION&gt;  # Print local JSON Schema contracts.
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>├── serve [--host HOST] [--port PORT] [--db DB]  # Run the local Event Observatory and REST API.
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>├── trigger  # Manage ChatEvent producers, delivery triggers, and multi-runtime wake dispatch.
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>│   ├── approve &lt;ID&gt; [--sha256 SHA256] [--db DB]  # Approve and activate a pending script producer + trigger.
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>│   ├── daemon [--db DB] [--interval INTERVAL]  # Run the lightweight ChatEvent trigger and producer scheduler loop.
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>│   ├── deliveries &lt;ID&gt; [--limit LIMIT] [--db DB]  # List durable wake delivery receipts for a trigger.
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── ensure-secret [--secret-ref SECRET-REF]  # Ensure a 0600 shared HMAC wake secret exists in ~/.chatarch/tokens/ChatEvent/ (prints metadata only).
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   ├── list [--db DB] [--status STATUS] [--target-kind TARGET-KIND]  # List registered triggers and linked producers.
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>│   ├── pause &lt;ID&gt; [--db DB]  # Pause an active trigger (and its linked producer).
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>│   ├── register &lt;ID&gt; [--name NAME] [--target-kind TARGET-KIND] [--target-json TARGET-JSON] [--source SOURCE] [--kind KIND] [--view-id VIEW-ID] [--filter-json FILTER-JSON] [--instructions INSTRUCTIONS] [--deliver-only] [--producer-mode PRODUCER-MODE] [--script-file SCRIPT-FILE] [--script-summary SCRIPT-SUMMARY] [--interval INTERVAL] [--timeout TIMEOUT] [--cooldown COOLDOWN] [--max-per-hour MAX-PER-HOUR] [--once] [--activate] [--db DB]  # Register a trigger (with optional script producer) into ChatEvent.
+<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── remove &lt;ID&gt; [--db DB]  # Remove a trigger and clean up unreferenced producer script.
+<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── resume &lt;ID&gt; [--db DB]  # Resume a paused trigger (verifying script SHA256).
+<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   ├── show &lt;ID&gt; [--db DB]  # Show one trigger, linked producer, and script preview.
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   ├── test &lt;ID&gt; [--db DB]  # Dry-run a trigger or producer once without waking targets.
+<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>│   └── tick [--db DB]  # Run one bounded producer + trigger evaluation pass.
+<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>└── watch [--db DB] [--base-url BASE-URL] [--view-id VIEW-ID] [--filter-json FILTER-JSON] [--filter-file FILTER-FILE] [--source SOURCE] [--kind KIND] [--subscription-id SUBSCRIPTION-ID] [--cursor CURSOR] [--cursor-file CURSOR-FILE] [--from-start] [--poll-interval POLL-INTERVAL] [--limit LIMIT] [--max-events MAX-EVENTS] [--timeout TIMEOUT] [--api-timeout API-TIMEOUT] [--admin-token ADMIN-TOKEN] [--username USERNAME] [--password-file PASSWORD-FILE]  # Stream matching events incrementally as NDJSON using monotonic sequence cursors.
 </code></pre></div>
-<p><code>api query</code>、<code>api views/view/save-view/update-view/delete-view</code> 和 <code>capture discourse-topic-backfill</code> 是可执行命令。<code>capture zulip-once --content</code> 会发送消息，常规读取不使用它。详见<a href="../filtering/">过滤与视图</a>。</p>
 
 
 
@@ -864,7 +928,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -286,6 +286,25 @@
     
   
   过滤与视图
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  事件触发
 
       </a>
     </li>
@@ -568,6 +587,33 @@
   
   
     <li class="md-nav__item">
+      <a href="triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    事件触发
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="platform-actions/" class="md-nav__link">
         
   
@@ -610,10 +656,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -631,8 +677,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -823,8 +869,8 @@
 
 
 <h1 id="chatevent">ChatEvent<a class="headerlink" href="#chatevent" title="Permanent link">&para;</a></h1>
-<p>ChatEvent 捕获已授权社区里的动作，统一保存为事件，再通过网页、命令行和接口展示与过滤。<strong>采集配置决定抓什么，保存视图决定看什么；Agent 框架自行决定如何行动。</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>平台 webhook / 事件队列 / API 快照 → ChatEvent → SQLite → 服务端查询 / Observatory
+<p>ChatEvent 捕获已授权社区与外部系统的动作，统一保存为不可变序号事件，并通过网页、命令行、流式接口展示、过滤与触发跨框架对话。<strong>采集配置决定抓什么，保存视图决定看什么，触发规则决定何时唤醒哪个 Agent 框架。</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>平台 Webhook / 事件队列 / emit / 受控 Producer → ChatEvent (SQLite) → 查询 / SSE / 多框架 Trigger 唤醒
 </code></pre></div>
 <div class="grid cards">
 <ul>
@@ -839,9 +885,9 @@
 <p><a href="filtering/">过滤与视图</a></p>
 </li>
 <li>
-<p><strong>让工具和 Agent 读取</strong></p>
-<p>Python、REST 和 CLI 使用同一套查询语义；按稳定游标读取新增事实。</p>
-<p><a href="quickstart/">快速开始</a> · <a href="reference/">接口参考</a></p>
+<p><strong>让工具和 Agent 读取或被动唤醒</strong></p>
+<p>支持按稳定序号游标增量拉取、SSE 订阅，或通过受签名的 Trigger 唤醒 Hermes、Codex、Antigravity、Claude Code、Gemini CLI 与 Webhook。</p>
+<p><a href="triggers/">事件触发</a> · <a href="quickstart/">快速开始</a> · <a href="reference/">接口参考</a></p>
 </li>
 <li>
 <p><strong>查看完整能力</strong></p>
@@ -852,7 +898,7 @@
 </div>
 <h2 id="_1">运行与边界<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <p>默认数据库位于 ChatEnv 的 <code>&lt;chatarch-home&gt;/chatevent/events.db</code>；兼容 <code>$CHATARCH_HOME/chatevent/events.db</code> 与 <code>~/.chatarch/chatevent/events.db</code>。使用 <code>chatevent paths --json</code> 回读实际位置，使用 <code>chatevent --tree</code> 查看真实命令。</p>
-<p>ChatEvent 不运行 Agent，不提供唤醒派发、任务分配或通用发帖网关。保存订阅不等于采集器已运行；平台目录的 <code>capture_status</code> 区分已实现与仅目录动作。采集只覆盖当前凭据可见的数据，查询过滤不能扩大权限。Voice 始终只保留元数据。</p>
+<p>保存 <code>Subscription</code> 不等于采集器已运行；附带脚本的 <code>Producer</code> 默认处于 <code>pending_approval</code>，必须通过人工 <code>SHA256</code> 审批锁定后才会调度；唤醒回调采用 <code>0600</code> 共享密钥做 <code>HMAC-SHA256</code> 签名与防重放校验。平台目录的 <code>capture_status</code> 区分已实现与仅目录动作。采集只覆盖当前凭据可见的数据，查询过滤不能扩大权限。Voice 始终只保留元数据。</p>
 
 
 
@@ -911,7 +957,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
     
     
-      <script src="assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

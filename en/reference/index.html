@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -298,6 +298,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Event Triggers
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../platform-actions/" class="md-tabs__link">
         
   
@@ -512,6 +531,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../platform-actions/" class="md-nav__link">
         
   
@@ -557,10 +603,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
             
   
   
@@ -578,8 +624,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -891,6 +937,11 @@
 <td>Structured filter, <code>sort=asc|desc</code>, <code>cursor</code>, <code>limit</code>; returns <code>next_cursor</code>/<code>has_more</code></td>
 </tr>
 <tr>
+<td><code>GET /api/stream</code></td>
+<td><code>chatevent watch</code></td>
+<td>Lossless SSE / NDJSON incremental stream from sequence cursors</td>
+</tr>
+<tr>
 <td><code>GET /api/events</code></td>
 <td><code>chatevent api events</code></td>
 <td>Legacy shorthand; <code>next_since</code> is not lossless</td>
@@ -902,8 +953,8 @@
 </tr>
 <tr>
 <td><code>POST /api/events</code></td>
-<td><code>chatevent api record-json</code></td>
-<td>Authorized normalized event write</td>
+<td><code>chatevent api record-json</code> / <code>chatevent emit</code></td>
+<td>Authorized normalized or generic event write</td>
 </tr>
 <tr>
 <td><code>GET /api/views</code></td>
@@ -951,6 +1002,11 @@
 <td>Capability catalog, not collector health</td>
 </tr>
 <tr>
+<td><code>GET/POST/DELETE /api/triggers*</code></td>
+<td><code>chatevent trigger *</code></td>
+<td>Managed Producer approval and multi-framework wake dispatch</td>
+</tr>
+<tr>
 <td><code>POST /webhooks/discourse</code></td>
 <td>—</td>
 <td>Wrapped payload; configurable raw-body HMAC</td>
@@ -967,7 +1023,7 @@
 <h2 id="permissions-and-capture">Permissions and capture<a class="headerlink" href="#permissions-and-capture" title="Permanent link">&para;</a></h2>
 <p>With user or admin token authentication configured, member event lists, detail, structured query, and stats are restricted by immutable capture ownership; unowned legacy events are admin-only. Subscription IDs stay bound to their original owner, and deleting a subscription never transfers historical event access. Member views are owner-scoped; admins can inspect and manage all views. Submitted owner IDs do not set new view ownership. Member writes require an owned subscription. Cookie-authenticated writes require CSRF; API tokens do not. With no authentication configured, an unauthenticated local-development mode remains and must be used only on a trusted local interface. Raw payload is returned only to authorized readers.</p>
 <p>The Discourse hook requires both <code>CHATEVENT_DISCOURSE_INSTANCE</code> and <code>CHATEVENT_DISCOURSE_SUBSCRIPTION_ID</code> when a signing secret is configured; missing bindings return 503 without ingestion. Set the secret through <code>CHATEVENT_DISCOURSE_WEBHOOK_SECRET_FILE</code> or <code>CHATEVENT_DISCOURSE_WEBHOOK_SECRET</code>. It verifies SHA-256 HMAC over raw bytes, and an instance header cannot assign ownership. Other webhooks require authorized ingest credentials. <code>capture zulip-once</code> is a bounded official queue reader; <code>capture subscription-once</code> is a message-creation-only topic cursor backfill; <code>capture discourse-topic-backfill</code> reads a current-object snapshot. See <a href="../platform-actions/">Platform Actions</a> for coverage.</p>
-<p>ChatEvent provides no Agent runner, wakeup dispatcher, task queue, assignment, or generic platform write gateway. ChatStyle renders <code>chatevent --tree</code> and <code>chatevent --tree-brief</code>; the executed <a href="../cli-tree/">CLI tree</a> is included.</p>
+<p>Registering script-backed Producers or host-executing wake targets (<code>codex</code>, <code>antigravity</code>, <code>claude</code>, <code>gemini</code>, <code>command</code>) via <code>POST /api/triggers</code> requires the <code>admin</code> role; see <a href="../triggers/">Event Triggers</a> for the Producer and HMAC wake contracts. ChatStyle renders <code>chatevent --tree</code> and <code>chatevent --tree-brief</code>; the executed <a href="../cli-tree/">CLI tree</a> is included.</p>
 
 
 
@@ -1026,7 +1082,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

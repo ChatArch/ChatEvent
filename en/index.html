@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -286,6 +286,25 @@
     
   
   Filtering and Views
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Event Triggers
 
       </a>
     </li>
@@ -568,6 +587,33 @@
   
   
     <li class="md-nav__item">
+      <a href="triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="platform-actions/" class="md-nav__link">
         
   
@@ -610,10 +656,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -631,8 +677,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -823,8 +869,8 @@
 
 
 <h1 id="chatevent">ChatEvent<a class="headerlink" href="#chatevent" title="Permanent link">&para;</a></h1>
-<p>ChatEvent captures actions from authorized communities, stores normalized events, and exposes them through the Web Observatory, CLI, and API. <strong>Acquisition settings choose what to collect; saved views choose what to read. The Agent framework decides how to act.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Platform webhook / event queue / API snapshot → ChatEvent → SQLite → server query / Observatory
+<p>ChatEvent captures actions from authorized communities and external sources, stores normalized events with immutable sequence cursors, and exposes them through the Web Observatory, CLI, SSE stream, and cross-framework triggers. <strong>Acquisition settings choose what to collect; saved views choose what to read; triggers choose when and which Agent runtime to wake.</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Platform webhook / queue / emit / Producer → ChatEvent (SQLite) → Query / SSE / Multi-framework Trigger wake
 </code></pre></div>
 <div class="grid cards">
 <ul>
@@ -839,9 +885,9 @@
 <p><a href="filtering/">Filtering and views</a></p>
 </li>
 <li>
-<p><strong>Read from tools and Agents</strong></p>
-<p>Python, REST, and CLI share query semantics. Resume new facts with stable sequence cursors.</p>
-<p><a href="quickstart/">Quick start</a> · <a href="reference/">API reference</a></p>
+<p><strong>Stream and wake Agent runtimes</strong></p>
+<p>Consume facts via lossless sequence cursors and SSE, or wake Hermes, Codex, Antigravity, Claude Code, Gemini CLI, and Webhooks via signed triggers.</p>
+<p><a href="triggers/">Event triggers</a> · <a href="quickstart/">Quick start</a> · <a href="reference/">API reference</a></p>
 </li>
 <li>
 <p><strong>Discover the interfaces</strong></p>
@@ -852,7 +898,7 @@
 </div>
 <h2 id="runtime-and-boundaries">Runtime and boundaries<a class="headerlink" href="#runtime-and-boundaries" title="Permanent link">&para;</a></h2>
 <p>The default database is <code>&lt;chatarch-home&gt;/chatevent/events.db</code> under ChatEnv, compatible with <code>$CHATARCH_HOME/chatevent/events.db</code> and <code>~/.chatarch/chatevent/events.db</code>. Use <code>chatevent paths --json</code> for the effective paths and <code>chatevent --tree</code> for the actual commands.</p>
-<p>ChatEvent does not run Agents, dispatch wakeups, assign tasks, or provide a generic posting gateway. Saving a subscription does not start a collector. Platform <code>capture_status</code> distinguishes implemented actions from catalog-only entries. Capture is bounded by the configured principal's platform permissions; query filters cannot widen access. Voice capture remains metadata-only.</p>
+<p>Saving a <code>Subscription</code> does not start a collector. Script-backed <code>Producer</code> entries remain in <code>pending_approval</code> until their <code>SHA256</code> digest is approved, and wake callbacks use <code>0600</code> shared <code>HMAC-SHA256</code> secrets with anti-replay verification. Platform <code>capture_status</code> distinguishes implemented actions from catalog-only entries. Capture is bounded by the configured principal's platform permissions; query filters cannot widen access. Voice capture remains metadata-only.</p>
 
 
 
@@ -911,7 +957,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

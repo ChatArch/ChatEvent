@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -298,6 +298,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../triggers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Event Triggers
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../platform-actions/" class="md-tabs__link">
         
   
@@ -512,6 +531,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../triggers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../platform-actions/" class="md-nav__link">
         
   
@@ -557,10 +603,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
             
   
   
@@ -578,8 +624,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -768,16 +814,19 @@
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── subscription.py   Subscription
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>├── store.py          EventStore, StoredEvent, QueryPage
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── record_event(), query_events(), list_events(), save_view(), list_views(), get_view(), delete_view(), stats()
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── adapters.py       normalize_zulip_message_event(), normalize_zulip_queue_event()
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│                     normalize_discourse_post(), normalize_discourse_webhook()
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│                     normalize_gitea_issue(), normalize_github_event()
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── capture.py        capture_zulip_once(), capture_zulip_subscription_once()
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│                     capture_discourse_topic_backfill(), capture_subscription_once()
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── client.py         ChatEventApiClient.query_events(), list_views(), get_view(), save_view(), update_view(), delete_view()
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── server.py         create_app()
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── dashboard.py      DASHBOARD_HTML
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── config.py         ChatEventConfig (ChatEnv entry point)
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>└── cli.py            build_parser(), render_cli_tree(), main()
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── stream.py         build_custom_event(), emit_event_lines(), iter_local_watch_events(), iter_api_watch_events()
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>├── triggers.py       ProducerSpec, TriggerSpec, WakeTargetSpec, TriggerStore, TriggerEngine
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   └── ensure_wake_secret(), sign_wake_payload(), verify_wake_request(), NonceReplayCache
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── adapters.py       normalize_zulip_message_event(), normalize_zulip_queue_event()
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│                     normalize_discourse_post(), normalize_discourse_webhook()
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│                     normalize_gitea_issue(), normalize_github_event()
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── capture.py        capture_zulip_once(), capture_zulip_subscription_once()
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│                     capture_discourse_topic_backfill(), capture_subscription_once()
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── client.py         ChatEventApiClient.query_events(), list_views(), get_view(), save_view(), update_view(), delete_view()
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── server.py         create_app()
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── dashboard.py      DASHBOARD_HTML
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── config.py         ChatEventConfig (ChatEnv entry point)
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>└── cli.py            build_parser(), render_cli_tree(), main()
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>GET    /                        Observatory or login page
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>POST   /api/login               Account login
@@ -792,22 +841,32 @@
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>GET    /api/subscriptions/{id}  Configuration detail
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>DELETE /api/subscriptions/{id}  Delete configuration
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>GET    /api/query               Bounded conditions, server filter, sequence cursor
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>GET    /api/events              Legacy read compatibility
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>GET    /api/events/{key}        Event detail
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>POST   /api/events              Authorized normalized ingest
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>GET    /api/views               Owner's views
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>POST   /api/views               Create owner's view
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>GET    /api/views/{id}          Owner's view detail
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>PUT    /api/views/{id}          Update owner's view
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>DELETE /api/views/{id}          Delete owner's view
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>GET    /api/stats               Authorized counters
-<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>POST   /webhooks/discourse      Signature or authorized ingest credentials
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>POST   /webhooks/zulip          Authorized ingest credentials
-<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>POST   /webhooks/gitea          Authorized ingest credentials
-<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>POST   /webhooks/github         Authorized ingest credentials
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>GET    /api/stream              SSE incremental event stream from sequence cursor
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>GET    /api/events              Legacy read compatibility
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>GET    /api/events/{key}        Event detail
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>POST   /api/events              Authorized normalized ingest
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>GET    /api/views               Owner's views
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>POST   /api/views               Create owner's view
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>GET    /api/views/{id}          Owner's view detail
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>PUT    /api/views/{id}          Update owner's view
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>DELETE /api/views/{id}          Delete owner's view
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>GET    /api/stats               Authorized counters
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>GET    /api/triggers            Visible triggers and linked producers
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>POST   /api/triggers            Register trigger and optional script producer
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>GET    /api/triggers/{id}       Trigger detail and script preview
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>POST   /api/triggers/{id}/approve   Verify SHA256 and activate pending trigger
+<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>POST   /api/triggers/{id}/pause     Pause trigger and linked producer
+<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>POST   /api/triggers/{id}/resume    Verify digest and resume trigger
+<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a>POST   /api/triggers/{id}/test      Dry-run once without cursor mutation or wake
+<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>GET    /api/triggers/{id}/deliveries Durable trigger delivery receipts
+<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>DELETE /api/triggers/{id}       Delete trigger and unreferenced script
+<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a>POST   /webhooks/discourse      Signature or authorized ingest credentials
+<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a>POST   /webhooks/zulip          Authorized ingest credentials
+<a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>POST   /webhooks/gitea          Authorized ingest credentials
+<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a>POST   /webhooks/github         Authorized ingest credentials
 </code></pre></div>
 <p><code>EventStore</code> preserves old SQLite event rows and adds <code>event_offsets</code> and <code>saved_views</code>. <code>query_events()</code> restricts by owner; <code>validate_filter()</code> bounds paths, types, depth, and node count before querying. <code>CHATEVENT_DB</code>, <code>CHATEVENT_ADMIN_TOKEN(_FILE)</code>, <code>CHATEVENT_BOOTSTRAP_USERNAME</code>, and <code>CHATEVENT_BOOTSTRAP_PASSWORD_FILE</code> continue under ChatEnv/service configuration. Discourse hooks add <code>CHATEVENT_DISCOURSE_WEBHOOK_SECRET(_FILE)</code>, <code>CHATEVENT_DISCOURSE_INSTANCE</code>, and <code>CHATEVENT_DISCOURSE_SUBSCRIPTION_ID</code>. Default database paths remain compatible with <code>$CHATARCH_HOME/chatevent/events.db</code> and <code>~/.chatarch/chatevent/events.db</code>.</p>
-<p>See <a href="../reference/">Reference</a> and <a href="../filtering/">Filtering and Views</a> for semantics.</p>
+<p>See <a href="../reference/">Reference</a>, <a href="../triggers/">Event Triggers</a>, and <a href="../filtering/">Filtering and Views</a> for semantics.</p>
 
 
 
@@ -866,7 +925,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.action.edit"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
