@@ -161,9 +161,12 @@ class ChatEventApiClient:
     def delete_view(self, view_id: str) -> dict[str, Any]:
         return self._request("DELETE", "/api/views/" + urllib.parse.quote(view_id, safe=""))
 
+    def record_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "/api/events", payload=payload)
+
     def record_json(self, path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
-        return self._request("POST", "/api/events", payload=payload)
+        return self.record_event(payload)
 
     def _request(
         self,

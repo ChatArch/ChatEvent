@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import secrets
 import json
 import hmac
 import hashlib
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from importlib import resources
 from pathlib import Path
@@ -26,7 +28,7 @@ from chatlogin import (
 )
 from chatlogin.ui import LoginUI
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
@@ -53,6 +55,15 @@ from .query import FilterError, SavedView, validate_filter
 from .state import default_database_path, load_admin_token, state_paths
 from .store import EventStore, StoredEvent, QueryPage
 from .subscription import Subscription
+from .triggers import (
+    ProducerSpec,
+    TriggerEngine,
+    TriggerLimitsSpec,
+    TriggerMatchSpec,
+    TriggerSpec,
+    TriggerStore,
+    WakeTargetSpec,
+)
 
 
 class EventWriteResult(BaseModel):
@@ -90,6 +101,35 @@ class DeleteResult(BaseModel):
 
     deleted: bool
     id: str
+
+
+class TriggerCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str | None = None
+    name: str
+    target: WakeTargetSpec
+    match: TriggerMatchSpec = Field(default_factory=TriggerMatchSpec)
+    instructions: str = ""
+    prompt_template: str = ""
+    deliver_only: bool = False
+    limits: TriggerLimitsSpec = Field(default_factory=TriggerLimitsSpec)
+    producer_mode: Literal["poll", "stream"] | None = None
+    script_content: str | None = None
+    script_extension: str = ".py"
+    script_summary: str = ""
+    interval_seconds: int = 60
+    timeout_seconds: int = 20
+    env_allowlist: list[str] = Field(default_factory=list)
+    require_approval: bool | None = None
+    from_start: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TriggerApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_sha256: str | None = None
 
 
 class SessionStatus(BaseModel):
@@ -831,6 +871,124 @@ def create_app(
         except (ValueError, TypeError) as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
+    @app.get("/api/stream")
+    def stream_events(
+        request: Request,
+        filter: str | None = None,
+        view_id: str | None = None,
+        source: str | None = None,
+        kind: str | None = None,
+        subscription_id: str | None = None,
+        cursor: str | None = None,
+        from_now: bool = False,
+        poll_interval: Annotated[float, Query(ge=0.05, le=30.0)] = 1.0,
+        heartbeat: Annotated[float, Query(ge=1.0, le=120.0)] = 15.0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        max_events: Annotated[int | None, Query(ge=1, le=10000)] = None,
+        timeout: Annotated[float | None, Query(gt=0.0, le=3600.0)] = None,
+        last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> StreamingResponse:
+        from .query import encode_cursor, query_fingerprint
+        from .stream import combine_filter_shortcuts, format_watch_record, resolve_local_head_cursor
+
+        identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        unknown = set(request.query_params) - {
+            "filter", "view_id", "source", "kind", "subscription_id",
+            "cursor", "from_now", "poll_interval", "heartbeat", "limit",
+            "max_events", "timeout",
+        }
+        if unknown:
+            raise HTTPException(status_code=422, detail="unknown query parameter")
+        if view_id and filter:
+            raise HTTPException(status_code=422, detail="use filter or view_id")
+        view = store.get_view(view_id) if view_id else None
+        if view_id and (view is None or (identity.role != "admin" and view.owner_user_id != identity.id)):
+            raise HTTPException(status_code=404, detail="view not found")
+        owner_scope = None if identity.role == "admin" else identity.id
+        try:
+            raw_expression = json.loads(filter) if filter is not None else (view.filter if view else None)
+            effective_filter = combine_filter_shortcuts(
+                raw_expression,
+                source=source,
+                kind=kind,
+                subscription_id=subscription_id,
+            )
+            initial_cursor = cursor or last_event_id
+            if initial_cursor is not None:
+                # Validate cursor eagerly before entering the streaming body.
+                store.query_events(
+                    filter_expr=effective_filter,
+                    sort="asc",
+                    limit=1,
+                    cursor=initial_cursor,
+                    owner_user_id=owner_scope,
+                )
+            elif from_now:
+                initial_cursor = resolve_local_head_cursor(
+                    store,
+                    filter_expr=effective_filter,
+                    owner_user_id=owner_scope,
+                )
+        except (ValueError, TypeError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+        asc_fingerprint = query_fingerprint(effective_filter, "asc", owner_scope)
+
+        async def event_generator():
+            current_cursor = initial_cursor
+            emitted = 0
+            deadline = time.monotonic() + timeout if timeout is not None else None
+            last_heartbeat = time.monotonic()
+            yield f"event: ready\ndata: {json.dumps({'cursor': current_cursor}, separators=(',', ':'))}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    return
+                page = store.query_events(
+                    filter_expr=effective_filter,
+                    sort="asc",
+                    limit=limit,
+                    cursor=current_cursor,
+                    owner_user_id=owner_scope,
+                )
+                for item in page.items:
+                    item_cursor = (
+                        encode_cursor(item.sequence, asc_fingerprint)
+                        if item.sequence is not None
+                        else page.next_cursor
+                    )
+                    if item_cursor is not None:
+                        current_cursor = item_cursor
+                    record = format_watch_record(item, cursor=item_cursor)
+                    data_line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+                    frame_id = f"id: {item_cursor}\n" if item_cursor else ""
+                    yield f"{frame_id}event: chatevent\ndata: {data_line}\n\n"
+                    emitted += 1
+                    last_heartbeat = time.monotonic()
+                    if max_events is not None and emitted >= max_events:
+                        return
+                if deadline is not None and time.monotonic() >= deadline:
+                    return
+                if not page.has_more:
+                    now = time.monotonic()
+                    if now - last_heartbeat >= heartbeat:
+                        yield ": heartbeat\n\n"
+                        last_heartbeat = now
+                    sleep_for = poll_interval
+                    if deadline is not None:
+                        remaining = deadline - now
+                        if remaining <= 0:
+                            return
+                        sleep_for = min(sleep_for, remaining)
+                    await asyncio.sleep(sleep_for)
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @app.post("/api/views", response_model=SavedView, status_code=201)
     def save_view(
         view: SavedView,
@@ -982,5 +1140,201 @@ def create_app(
     ) -> dict[str, Any]:
         identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
         return store.stats(owner_user_id=None if identity.role == "admin" else identity.id)
+
+    trigger_store = TriggerStore(store)
+    trigger_engine = TriggerEngine(trigger_store)
+
+    def _can_access_trigger(identity: UserRecord, trigger: TriggerSpec) -> bool:
+        return identity.role == "admin" or trigger.owner_user_id == identity.id
+
+    @app.get("/api/triggers")
+    def api_list_triggers(
+        status: str | None = None,
+        target_kind: str | None = None,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        owner = None if identity.role == "admin" else identity.id
+        items = trigger_store.list_triggers(status=status, target_kind=target_kind, owner_user_id=owner)
+        bundles = []
+        for item in items:
+            prod = trigger_store.get_producer(item.producer_id) if item.producer_id else None
+            bundles.append(
+                {
+                    "trigger": item.model_dump(mode="json"),
+                    "producer": prod.model_dump(mode="json") if prod else None,
+                }
+            )
+        return {"items": bundles, "count": len(bundles)}
+
+    @app.post("/api/triggers")
+    def api_create_trigger(
+        req: TriggerCreateRequest,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        # Script producers and host-executing targets require administrator role over HTTP.
+        if (
+            req.script_content is not None
+            or req.target.kind in {"codex", "antigravity", "claude", "gemini", "command"}
+        ) and identity.role != "admin":
+            raise HTTPException(status_code=403, detail="admin role required for host-executed producers or targets")
+        try:
+            trig, prod = trigger_store.register_watch_bundle(
+                trigger_id=req.id or req.name,
+                name=req.name,
+                target=req.target,
+                match=req.match,
+                instructions=req.instructions,
+                prompt_template=req.prompt_template,
+                deliver_only=req.deliver_only,
+                limits=req.limits,
+                producer_mode=req.producer_mode,
+                script_content=req.script_content,
+                script_extension=req.script_extension,
+                script_summary=req.script_summary,
+                interval_seconds=req.interval_seconds,
+                timeout_seconds=req.timeout_seconds,
+                env_allowlist=req.env_allowlist,
+                require_approval=req.require_approval,
+                from_start=req.from_start,
+                owner_user_id=None if identity.role == "admin" else identity.id,
+                metadata=req.metadata,
+            )
+        except (ValueError, FilterError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "trigger": trig.model_dump(mode="json"),
+            "producer": prod.model_dump(mode="json") if prod else None,
+        }
+
+    @app.get("/api/triggers/{trigger_id}")
+    def api_get_trigger(
+        trigger_id: str,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        prod = trigger_store.get_producer(trig.producer_id) if trig.producer_id else None
+        return {
+            "trigger": trig.model_dump(mode="json"),
+            "producer": prod.model_dump(mode="json") if prod else None,
+            "script_preview": trigger_store.read_producer_script_preview(prod.script_name) if prod else None,
+        }
+
+    @app.post("/api/triggers/{trigger_id}/approve")
+    def api_approve_trigger(
+        trigger_id: str,
+        req: TriggerApproveRequest,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        ok, msg, updated_trig, updated_prod = trigger_store.approve_trigger(
+            trigger_id,
+            expected_sha256=req.expected_sha256,
+            approved_by=identity.username,
+        )
+        if not ok:
+            raise HTTPException(status_code=409, detail=msg)
+        return {
+            "ok": True,
+            "message": msg,
+            "trigger": updated_trig.model_dump(mode="json") if updated_trig else None,
+            "producer": updated_prod.model_dump(mode="json") if updated_prod else None,
+        }
+
+    @app.post("/api/triggers/{trigger_id}/pause")
+    def api_pause_trigger(
+        trigger_id: str,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        ok, msg, updated = trigger_store.set_trigger_status(trigger_id, "paused")
+        if not ok:
+            raise HTTPException(status_code=409, detail=msg)
+        return {"ok": True, "message": msg, "trigger": updated.model_dump(mode="json") if updated else None}
+
+    @app.post("/api/triggers/{trigger_id}/resume")
+    def api_resume_trigger(
+        trigger_id: str,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        ok, msg, updated = trigger_store.set_trigger_status(trigger_id, "active")
+        if not ok:
+            raise HTTPException(status_code=409, detail=msg)
+        return {"ok": True, "message": msg, "trigger": updated.model_dump(mode="json") if updated else None}
+
+    @app.post("/api/triggers/{trigger_id}/test")
+    def api_test_trigger(
+        trigger_id: str,
+        req: TriggerApproveRequest | None = None,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        return trigger_engine.test_trigger_once(
+            trigger_id,
+            expected_sha256=req.expected_sha256 if req else None,
+        )
+
+    @app.get("/api/triggers/{trigger_id}/deliveries")
+    def api_trigger_deliveries(
+        trigger_id: str,
+        limit: Annotated[int, Query(ge=1, le=200)] = 20,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, Any]:
+        identity, _source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        rows = trigger_store.list_deliveries(trigger_id, limit=limit)
+        return {"items": rows, "count": len(rows)}
+
+    @app.delete("/api/triggers/{trigger_id}", response_model=DeleteResult)
+    def api_delete_trigger(
+        trigger_id: str,
+        x_chatevent_admin_token: str | None = Header(default=None, alias="X-ChatEvent-Admin-Token"),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        chatevent_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> DeleteResult:
+        identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
+        require_write_csrf(source, chatevent_session, x_csrf_token)
+        trig = trigger_store.get_trigger(trigger_id)
+        if trig is None or not _can_access_trigger(identity, trig):
+            raise HTTPException(status_code=404, detail="trigger not found")
+        trigger_store.delete_trigger(trigger_id, delete_linked_producer=True)
+        return DeleteResult(deleted=True, id=trigger_id)
 
     return app

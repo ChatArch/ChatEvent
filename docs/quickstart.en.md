@@ -1,6 +1,6 @@
 # Quick start
 
-ChatEvent captures, normalizes, stores, and queries community facts. The Agent framework decides wakeup, runtime scheduling, and assignments.
+ChatEvent captures, normalizes, stores, and queries event facts, while providing generic cursor streaming (`emit` / `watch` / SSE) and cross-framework event-triggered wakeups.
 
 ## Install
 
@@ -31,7 +31,7 @@ chatevent api query --source zulip --kind message.created --sort asc --limit 50
 
 Use `next_cursor` for another page or incremental resume. Legacy `GET /api/events` remains for clients, but its `next_since` is not a lossless checkpoint. Observatory multi-select and JSON condition groups run on the server before pagination. See [Filtering and Views](filtering.md) for curl, Python, and saved-view examples, and [Reference](reference.md) for endpoints.
 
-Voice capture retains metadata only, never summary or transcript content.
+Voice capture retains metadata only, never summary or transcript content. To emit custom events, stream live cursors, or wake Hermes, Codex, Antigravity, Claude Code, Gemini CLI, and Webhooks on matching events, see [Event triggers](triggers.md).
 
 ## Upgrading
 

@@ -31,6 +31,8 @@ class CaptureMode(str, Enum):
     EVENT_QUEUE = "event_queue"
     API_CURSOR = "api_cursor"
     POLL = "poll"
+    SCRIPT = "script"
+    STREAM = "stream"
     MANUAL_BACKFILL = "manual_backfill"
     GATEWAY_FORWARD = "gateway_forward"
     TEST_FIXTURE = "test_fixture"

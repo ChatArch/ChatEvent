@@ -1,8 +1,8 @@
 # ChatEvent
 
-ChatEvent 捕获社区动作，规范化为 `ChatEvent`，保存在 SQLite，并通过 API、CLI 和 Observatory 查询。`Subscription` 定义上游采集范围；`SavedView` 定义已入库事实的查询条件。Agent 框架自行决定何时读取、调度和行动。**0.3.0** 提供多动作捕获、组合过滤和保存视图，变更见[发行说明](CHANGELOG.md)。
+ChatEvent 捕获社区动作与通用外部事件，规范化为 `ChatEvent` 保存在 SQLite，并通过 API、CLI、SSE 流和 Observatory 提供结构化查询，同时支持**框架中立的事件触发对话（Event-Triggered Conversations）**。`Subscription` 定义上游采集范围；`SavedView` 定义已入库事实的筛选条件；`Trigger` 则在匹配新事件时唤醒 Hermes、Codex、Antigravity、Claude Code、Gemini CLI、Webhook 或本地命令。**0.3.1** 新增通用事件流（`emit` / `watch` / SSE）、受控 Producer 协议与跨框架安全触发，变更见[发行说明](CHANGELOG.md)。
 
-[英文版](README.en.md) · [完整文档](https://arch.gh.wzhecnu.cn/ChatEvent/) · [过滤与视图](docs/filtering.md)
+[英文版](README.en.md) · [完整文档](https://arch.gh.wzhecnu.cn/ChatEvent/) · [事件触发](docs/triggers.md) · [过滤与视图](docs/filtering.md)
 
 ## 安装与启动
 
@@ -53,4 +53,6 @@ chatevent api views
 
 `view.json` 示例：`{"name":"Community facts","filter":{"field":"source","op":"eq","value":"zulip"},"sort":"asc"}`。视图归当前账号所有；member 只能读自有订阅关联的事件，未归属旧事件仅管理员可见。网页同样支持多选、条件组 JSON、分页和保存/加载/删除视图。[过滤指南](docs/filtering.md)含 curl、Python 和完整字段/空值语义。
 
-ChatEvent 不负责 Agent 唤醒、任务队列、分配或通用发帖网关。Voice 保留 metadata-only 采集边界。
+## 通用事件流与多框架触发（`emit` / `watch` / `trigger`）
+
+`chatevent emit` 支持单条或 NDJSON 流写入标准事件；`chatevent watch` 与 `GET /api/stream`（SSE）支持按不可变序号游标增量消费；`chatevent trigger` 托管受 SHA256 审批锁定的 Producer 脚本（`poll`/`stream`）与可插拔唤醒目标（`hermes`、`codex`、`antigravity`、`claude`、`gemini`、`webhook`、`command`）。唤醒请求默认使用 `~/.chatarch/tokens/ChatEvent/` 下的 `0600` 共享密钥进行 HMAC-SHA256 签名与防重放校验，并将外部事件包裹于 `<untrusted_event_data>` 边界内；详见[事件触发指南](docs/triggers.md)。Voice 保留 metadata-only 采集边界。

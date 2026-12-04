@@ -1,5 +1,11 @@
 # 发行说明
 
+## 0.3.1
+
+- 通用事件流写入与消费（`chatevent emit`、`chatevent watch`、`GET /api/stream` SSE），按不可变入库序号游标无损续读。
+- 框架中立的受控 Producer（`poll`/`stream`、`SHA256` 审批门禁）与跨框架事件触发引擎（`hermes`、`codex`、`antigravity`、`claude`、`gemini`、`webhook`、`command`）。
+- 唤醒请求 `HMAC-SHA256` 签名、`NonceReplayCache` 防重放、`~/.chatarch/tokens/ChatEvent/` `0600` 密钥隔离、REST `admin` 权限门禁与 `<untrusted_event_data>` 防注入边界；详见[事件触发](triggers.md)。
+
 ## 0.3.0
 
 - 社区多动作采集、结构化查询、游标分页、保存视图和事件权限边界；详见[过滤与视图](filtering.md)与[平台动作覆盖](platform-actions.md)。

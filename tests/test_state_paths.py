@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 class StatePathTests(unittest.TestCase):
     def test_default_database_path_lives_under_chatarch_home(self) -> None:
         with TemporaryDirectory() as directory:
-            chatarch_home = Path(directory) / "chatarch-home"
+            chatarch_home = Path(directory).resolve() / "chatarch-home"
             with patch.dict(
                 os.environ,
                 {"CHATARCH_HOME": str(chatarch_home)},
@@ -41,7 +41,7 @@ class StatePathTests(unittest.TestCase):
 
     def test_default_database_path_migrates_legacy_chatevent_database(self) -> None:
         with TemporaryDirectory() as directory:
-            home = Path(directory) / "home"
+            home = Path(directory).resolve() / "home"
             old_db = home / ".chatevent" / "events.db"
             event = ChatEvent(
                 id="legacy-1",
@@ -122,7 +122,7 @@ class StatePathTests(unittest.TestCase):
 
     def test_paths_cli_reports_chatarch_internal_paths_without_secret_values(self) -> None:
         with TemporaryDirectory() as directory:
-            chatarch_home = Path(directory) / "chatarch-home"
+            chatarch_home = Path(directory).resolve() / "chatarch-home"
             with patch.dict(
                 os.environ,
                 {"CHATARCH_HOME": str(chatarch_home)},

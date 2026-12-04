@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -88,6 +89,153 @@ def _build_tree_command() -> click.Group:
             [_argument("FILE"), _option("--db", metavar="DB")],
         )
     )
+    root.add_command(
+        _command(
+            "emit",
+            "Emit one generic ChatEvent or a stdin NDJSON stream into local SQLite or a remote server.",
+            [
+                _option("--kind", metavar="KIND"),
+                _option("--source", metavar="SOURCE"),
+                _option("--id", metavar="ID"),
+                _option("--dedupe-seed", metavar="SEED"),
+                _option("--capture-mode", metavar="MODE"),
+                _option("--instance", metavar="INSTANCE"),
+                _option("--subscription-id", metavar="ID"),
+                _option("--target", metavar="TARGET"),
+                _option("--conversation-id", metavar="ID"),
+                _option("--subject-id", metavar="ID"),
+                _option("--subject-type", metavar="TYPE"),
+                _option("--actor-id", metavar="ID"),
+                _option("--actor-display", metavar="NAME"),
+                _option("--actor-role", metavar="ROLE"),
+                _option("--url", metavar="URL"),
+                _option("--summary", metavar="TEXT"),
+                _option("--payload-json", metavar="JSON"),
+                _option("--metadata-json", metavar="JSON"),
+                _option("--tag", metavar="TAG"),
+                _option("--stdin", is_flag=True, help="Read NDJSON events line-by-line from stdin."),
+                _option("--db", metavar="DB"),
+                _option("--base-url", metavar="URL"),
+                _option("--timeout", metavar="SECONDS"),
+                _option("--admin-token", metavar="TOKEN"),
+                _option("--username", metavar="USERNAME"),
+                _option("--password-file", metavar="FILE"),
+            ],
+        )
+    )
+    root.add_command(
+        _command(
+            "watch",
+            "Stream matching events incrementally as NDJSON using monotonic sequence cursors.",
+            [
+                _option("--db", metavar="DB"),
+                _option("--base-url", metavar="URL"),
+                _option("--view-id", metavar="ID"),
+                _option("--filter-json", metavar="JSON"),
+                _option("--filter-file", metavar="FILE"),
+                _option("--source", metavar="SOURCE"),
+                _option("--kind", metavar="KIND"),
+                _option("--subscription-id", metavar="ID"),
+                _option("--cursor", metavar="CURSOR"),
+                _option("--cursor-file", metavar="FILE"),
+                _option("--from-start", is_flag=True, help="Replay from the beginning when no cursor exists."),
+                _option("--poll-interval", metavar="SECONDS"),
+                _option("--limit", metavar="N"),
+                _option("--max-events", metavar="N"),
+                _option("--timeout", metavar="SECONDS"),
+                _option("--api-timeout", metavar="SECONDS"),
+                _option("--admin-token", metavar="TOKEN"),
+                _option("--username", metavar="USERNAME"),
+                _option("--password-file", metavar="FILE"),
+            ],
+        )
+    )
+
+    trigger_group = click.Group(
+        "trigger",
+        help="Manage ChatEvent producers, delivery triggers, and multi-runtime wake dispatch.",
+    )
+    trigger_group.add_command(
+        _command(
+            "list",
+            "List registered triggers and linked producers.",
+            [
+                _option("--db", metavar="DB"),
+                _option("--status", metavar="STATUS"),
+                _option("--target-kind", metavar="KIND"),
+            ],
+        )
+    )
+    trigger_group.add_command(
+        _command("show", "Show one trigger, linked producer, and script preview.", [_argument("ID"), _option("--db", metavar="DB")])
+    )
+    trigger_group.add_command(
+        _command(
+            "register",
+            "Register a trigger (with optional script producer) into ChatEvent.",
+            [
+                _argument("ID"),
+                _option("--name", metavar="NAME"),
+                _option("--target-kind", metavar="hermes|codex|antigravity|claude|gemini|webhook|command"),
+                _option("--target-json", metavar="JSON"),
+                _option("--source", metavar="SOURCE"),
+                _option("--kind", metavar="KIND"),
+                _option("--view-id", metavar="ID"),
+                _option("--filter-json", metavar="JSON"),
+                _option("--instructions", metavar="TEXT"),
+                _option("--deliver-only", is_flag=True),
+                _option("--producer-mode", metavar="poll|stream"),
+                _option("--script-file", metavar="FILE"),
+                _option("--script-summary", metavar="TEXT"),
+                _option("--interval", metavar="SECONDS"),
+                _option("--timeout", metavar="SECONDS"),
+                _option("--cooldown", metavar="SECONDS"),
+                _option("--max-per-hour", metavar="N"),
+                _option("--once", is_flag=True),
+                _option("--activate", is_flag=True),
+                _option("--db", metavar="DB"),
+            ],
+        )
+    )
+    trigger_group.add_command(
+        _command(
+            "approve",
+            "Approve and activate a pending script producer + trigger.",
+            [_argument("ID"), _option("--sha256", metavar="HEX"), _option("--db", metavar="DB")],
+        )
+    )
+    for sub_name, sub_help in (
+        ("pause", "Pause an active trigger (and its linked producer)."),
+        ("resume", "Resume a paused trigger (verifying script SHA256)."),
+        ("remove", "Remove a trigger and clean up unreferenced producer script."),
+        ("test", "Dry-run a trigger or producer once without waking targets."),
+    ):
+        trigger_group.add_command(_command(sub_name, sub_help, [_argument("ID"), _option("--db", metavar="DB")]))
+    trigger_group.add_command(
+        _command(
+            "deliveries",
+            "List durable wake delivery receipts for a trigger.",
+            [_argument("ID"), _option("--limit", metavar="N"), _option("--db", metavar="DB")],
+        )
+    )
+    trigger_group.add_command(
+        _command("tick", "Run one bounded producer + trigger evaluation pass.", [_option("--db", metavar="DB")])
+    )
+    trigger_group.add_command(
+        _command(
+            "daemon",
+            "Run the lightweight ChatEvent trigger and producer scheduler loop.",
+            [_option("--db", metavar="DB"), _option("--interval", metavar="SECONDS")],
+        )
+    )
+    trigger_group.add_command(
+        _command(
+            "ensure-secret",
+            "Ensure a 0600 shared HMAC wake secret exists in ~/.chatarch/tokens/ChatEvent/ (prints metadata only).",
+            [_option("--secret-ref", metavar="NAME")],
+        )
+    )
+    root.add_command(trigger_group)
 
     api = click.Group("api", help="Call a running ChatEvent REST API server.")
 
@@ -384,6 +532,156 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="SQLite path (default: $CHATARCH_HOME/chatevent/events.db or ~/.chatarch/chatevent/events.db)",
     )
+
+    emit = subparsers.add_parser(
+        "emit",
+        help="emit one generic ChatEvent or a stdin NDJSON stream into SQLite or a remote API",
+    )
+    emit.add_argument("--kind", default=None, help="dotted event kind (required unless --stdin)")
+    emit.add_argument("--source", default="custom", help="event source namespace (default: custom)")
+    emit.add_argument("--id", dest="event_id", default=None, help="explicit source-scoped event ID")
+    emit.add_argument("--dedupe-seed", default=None, help="deterministic seed used to derive a stable event ID")
+    emit.add_argument(
+        "--capture-mode",
+        default="script",
+        help="capture mode (default: script for single emit, stream for --stdin)",
+    )
+    emit.add_argument("--instance", default=None)
+    emit.add_argument("--subscription-id", default=None)
+    emit.add_argument("--target", default=None, help="canonical target string (e.g. repo:org/name)")
+    emit.add_argument("--conversation-id", default=None)
+    emit.add_argument("--subject-id", default=None)
+    emit.add_argument("--subject-type", default=None)
+    emit.add_argument("--actor-id", default=None)
+    emit.add_argument("--actor-display", default=None)
+    emit.add_argument("--actor-role", default=None)
+    emit.add_argument("--url", default=None)
+    emit.add_argument("--summary", default=None, help="short summary stored in payload.summary")
+    emit.add_argument("--payload-json", default=None, help="JSON object payload")
+    emit.add_argument("--metadata-json", default=None, help="JSON object metadata")
+    emit.add_argument("--tag", dest="tags", action="append", default=[], help="event tag (repeatable)")
+    emit.add_argument(
+        "--stdin",
+        action="store_true",
+        help="read NDJSON event lines from stdin (blanks and [SILENT] ignored)",
+    )
+    emit.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="local SQLite path (ignored when --base-url is set)",
+    )
+    emit.add_argument("--base-url", default=None, help="optional remote ChatEvent API base URL")
+    emit.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout when using --base-url")
+    emit.add_argument("--admin-token", default=os.environ.get("CHATEVENT_ADMIN_TOKEN"))
+    emit.add_argument("--username", dest="api_username", default=os.environ.get("CHATEVENT_API_USERNAME"))
+    emit.add_argument(
+        "--password-file",
+        type=Path,
+        default=Path(os.environ["CHATEVENT_API_PASSWORD_FILE"]).expanduser()
+        if os.environ.get("CHATEVENT_API_PASSWORD_FILE")
+        else None,
+    )
+
+    watch = subparsers.add_parser(
+        "watch",
+        help="stream matching events incrementally as NDJSON using monotonic sequence cursors",
+    )
+    watch.add_argument("--db", type=Path, default=None, help="local SQLite path (ignored when --base-url is set)")
+    watch.add_argument("--base-url", default=None, help="optional remote ChatEvent API base URL")
+    watch.add_argument("--view-id", default=None, help="saved view ID")
+    watch.add_argument("--filter-json", default=None, help="inline JSON filter expression")
+    watch.add_argument("--filter-file", type=Path, default=None, help="path to JSON filter expression")
+    watch.add_argument("--source", default=None)
+    watch.add_argument("--kind", default=None)
+    watch.add_argument("--subscription-id", default=None)
+    watch.add_argument("--cursor", default=None, help="explicit resume cursor")
+    watch.add_argument("--cursor-file", type=Path, default=None, help="file to persist/resume cursor atomically")
+    watch.add_argument(
+        "--from-start",
+        action="store_true",
+        help="replay existing matching events when no cursor is present (default starts from current head)",
+    )
+    watch.add_argument("--poll-interval", type=float, default=1.0, help="poll interval in seconds")
+    watch.add_argument("--limit", type=int, default=50, help="page size per poll")
+    watch.add_argument("--max-events", type=int, default=None, help="stop after emitting N events")
+    watch.add_argument("--timeout", type=float, default=None, help="stop after N seconds")
+    watch.add_argument("--api-timeout", type=float, default=20.0, help="HTTP timeout per request")
+    watch.add_argument("--admin-token", default=os.environ.get("CHATEVENT_ADMIN_TOKEN"))
+    watch.add_argument("--username", dest="api_username", default=os.environ.get("CHATEVENT_API_USERNAME"))
+    watch.add_argument(
+        "--password-file",
+        type=Path,
+        default=Path(os.environ["CHATEVENT_API_PASSWORD_FILE"]).expanduser()
+        if os.environ.get("CHATEVENT_API_PASSWORD_FILE")
+        else None,
+    )
+
+    trig = subparsers.add_parser(
+        "trigger",
+        help="manage ChatEvent producers, delivery triggers, and multi-runtime wake dispatch",
+    )
+    trig_sub = trig.add_subparsers(dest="trigger_command", required=True)
+
+    trig_list = trig_sub.add_parser("list", help="list registered triggers and linked producers")
+    trig_list.add_argument("--db", type=Path, default=None)
+    trig_list.add_argument("--status", default=None)
+    trig_list.add_argument("--target-kind", default=None)
+
+    trig_show = trig_sub.add_parser("show", help="show one trigger, producer, and script preview")
+    trig_show.add_argument("id")
+    trig_show.add_argument("--db", type=Path, default=None)
+
+    trig_reg = trig_sub.add_parser("register", help="register a trigger and optional producer")
+    trig_reg.add_argument("id")
+    trig_reg.add_argument("--name", default=None)
+    trig_reg.add_argument(
+        "--target-kind",
+        required=True,
+        choices=("hermes", "codex", "antigravity", "claude", "gemini", "webhook", "command"),
+    )
+    trig_reg.add_argument("--target-json", required=True, help="JSON object for target.config")
+    trig_reg.add_argument("--source", default=None)
+    trig_reg.add_argument("--kind", default=None)
+    trig_reg.add_argument("--view-id", default=None)
+    trig_reg.add_argument("--filter-json", default=None)
+    trig_reg.add_argument("--instructions", default="")
+    trig_reg.add_argument("--deliver-only", action="store_true")
+    trig_reg.add_argument("--producer-mode", choices=("poll", "stream"), default=None)
+    trig_reg.add_argument("--script-file", type=Path, default=None)
+    trig_reg.add_argument("--script-summary", default="")
+    trig_reg.add_argument("--interval", type=int, default=60)
+    trig_reg.add_argument("--timeout", type=int, default=20)
+    trig_reg.add_argument("--cooldown", type=int, default=30)
+    trig_reg.add_argument("--max-per-hour", type=int, default=30)
+    trig_reg.add_argument("--once", action="store_true")
+    trig_reg.add_argument("--activate", action="store_true", help="activate immediately without pending_approval")
+    trig_reg.add_argument("--db", type=Path, default=None)
+
+    trig_app = trig_sub.add_parser("approve", help="approve and activate a pending script trigger")
+    trig_app.add_argument("id")
+    trig_app.add_argument("--sha256", default=None)
+    trig_app.add_argument("--db", type=Path, default=None)
+
+    for sub_name in ("pause", "resume", "remove", "test"):
+        p_sub = trig_sub.add_parser(sub_name)
+        p_sub.add_argument("id")
+        p_sub.add_argument("--db", type=Path, default=None)
+
+    trig_dlv = trig_sub.add_parser("deliveries", help="list delivery receipts for a trigger")
+    trig_dlv.add_argument("id")
+    trig_dlv.add_argument("--limit", type=int, default=20)
+    trig_dlv.add_argument("--db", type=Path, default=None)
+
+    trig_tick = trig_sub.add_parser("tick", help="run one bounded producer + trigger evaluation pass")
+    trig_tick.add_argument("--db", type=Path, default=None)
+
+    trig_daemon = trig_sub.add_parser("daemon", help="run the lightweight ChatEvent trigger scheduler loop")
+    trig_daemon.add_argument("--db", type=Path, default=None)
+    trig_daemon.add_argument("--interval", type=float, default=2.0)
+
+    trig_sec = trig_sub.add_parser("ensure-secret", help="ensure a 0600 shared HMAC wake secret exists")
+    trig_sec.add_argument("--secret-ref", default="hermes-wake")
 
     api = subparsers.add_parser("api", help="call a running ChatEvent REST API server")
     api_subparsers = api.add_subparsers(dest="api_command", required=True)
@@ -914,6 +1212,156 @@ def main(argv: Sequence[str] | None = None) -> None:
             ).model_dump(mode="json")
         )
         return
+    if args.command == "emit":
+        from .client import ChatEventApiClient, ChatEventApiError
+        from .model import CaptureMode
+        from .state import default_database_path
+        from .store import EventStore
+        from .stream import build_custom_event, emit_event_lines
+
+        if args.base_url:
+            client = ChatEventApiClient(
+                base_url=args.base_url,
+                timeout=args.timeout,
+                admin_token=args.admin_token,
+                username=args.api_username,
+                password=_read_secret_file(args.password_file),
+            )
+
+            def _sink(ev):
+                return client.record_event(ev.to_dict())
+        else:
+            store = EventStore(args.db or default_database_path())
+
+            def _sink(ev):
+                stored, created = store.record_event(ev)
+                return {
+                    "created": created,
+                    "dedupe_key": stored.dedupe_key,
+                    "seen_count": stored.seen_count,
+                    "sequence": stored.sequence,
+                }
+
+        try:
+            if args.stdin:
+                mode = args.capture_mode if args.capture_mode != "script" else CaptureMode.STREAM
+                results = emit_event_lines(
+                    sys.stdin,
+                    sink=_sink,
+                    default_source=args.source,
+                    default_capture_mode=mode,
+                    default_subscription_id=args.subscription_id,
+                    default_instance=args.instance,
+                    default_tags=args.tags,
+                )
+                for row in results:
+                    print(json.dumps(row, ensure_ascii=False), flush=True)
+                return
+
+            if not args.kind:
+                raise SystemExit("emit requires --kind (or pass --stdin for NDJSON input)")
+            payload = json.loads(args.payload_json) if args.payload_json else {}
+            if not isinstance(payload, dict):
+                raise SystemExit("--payload-json must be a JSON object")
+            if args.summary is not None and "summary" not in payload:
+                payload["summary"] = args.summary
+            metadata = json.loads(args.metadata_json) if args.metadata_json else {}
+            if not isinstance(metadata, dict):
+                raise SystemExit("--metadata-json must be a JSON object")
+            event = build_custom_event(
+                kind=args.kind,
+                source=args.source,
+                event_id=args.event_id,
+                dedupe_seed=args.dedupe_seed,
+                capture_mode=args.capture_mode,
+                instance=args.instance,
+                subscription_id=args.subscription_id,
+                target=args.target,
+                conversation_id=args.conversation_id,
+                subject_id=args.subject_id,
+                subject_type=args.subject_type,
+                actor_id=args.actor_id,
+                actor_display=args.actor_display,
+                actor_role=args.actor_role,
+                url=args.url,
+                payload=payload,
+                metadata=metadata,
+                tags=args.tags,
+            )
+            _print_json(_sink(event))
+        except (ValueError, json.JSONDecodeError, ChatEventApiError) as error:
+            raise SystemExit(str(error)) from error
+        return
+    if args.command == "watch":
+        from .client import ChatEventApiClient, ChatEventApiError
+        from .state import default_database_path
+        from .store import EventStore
+        from .stream import iter_api_watch_events, iter_local_watch_events
+
+        if args.filter_file and args.filter_json:
+            raise SystemExit("use --filter-file or --filter-json, not both")
+        try:
+            filter_expr = (
+                json.loads(args.filter_file.read_text(encoding="utf-8"))
+                if args.filter_file
+                else (json.loads(args.filter_json) if args.filter_json else None)
+            )
+        except (OSError, json.JSONDecodeError) as error:
+            raise SystemExit(str(error)) from error
+
+        def _ready(cur: str | None) -> None:
+            print(f"CHATEVENT_WATCH_READY cursor={cur or ''}", file=sys.stderr, flush=True)
+
+        try:
+            if args.base_url:
+                client = ChatEventApiClient(
+                    base_url=args.base_url,
+                    timeout=args.api_timeout,
+                    admin_token=args.admin_token,
+                    username=args.api_username,
+                    password=_read_secret_file(args.password_file),
+                )
+                stream_iter = iter_api_watch_events(
+                    client,
+                    filter_expr=filter_expr,
+                    view_id=args.view_id,
+                    source=args.source,
+                    kind=args.kind,
+                    subscription_id=args.subscription_id,
+                    cursor=args.cursor,
+                    cursor_file=args.cursor_file,
+                    from_now=not args.from_start,
+                    poll_interval=args.poll_interval,
+                    limit=args.limit,
+                    max_events=args.max_events,
+                    timeout=args.timeout,
+                    on_ready=_ready,
+                )
+            else:
+                store = EventStore(args.db or default_database_path())
+                stream_iter = iter_local_watch_events(
+                    store,
+                    filter_expr=filter_expr,
+                    view_id=args.view_id,
+                    source=args.source,
+                    kind=args.kind,
+                    subscription_id=args.subscription_id,
+                    cursor=args.cursor,
+                    cursor_file=args.cursor_file,
+                    from_now=not args.from_start,
+                    poll_interval=args.poll_interval,
+                    limit=args.limit,
+                    max_events=args.max_events,
+                    timeout=args.timeout,
+                    on_ready=_ready,
+                )
+            for item in stream_iter:
+                print(json.dumps(item, ensure_ascii=False), flush=True)
+        except KeyboardInterrupt:
+            return
+        except (ValueError, ChatEventApiError) as error:
+            raise SystemExit(str(error)) from error
+        return
     if args.command == "api":
         _handle_api_command(args)
         return
@@ -1035,4 +1483,139 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         _print_json(summary.to_dict())
         return
+    if args.command == "trigger":
+        from .state import default_database_path
+        from .store import EventStore
+        from .triggers import (
+            TriggerEngine,
+            TriggerLimitsSpec,
+            TriggerMatchSpec,
+            TriggerStore,
+            WakeTargetSpec,
+            ensure_wake_secret,
+            wake_secret_path,
+        )
+
+        subcmd = args.trigger_command
+        if subcmd == "ensure-secret":
+            ensure_wake_secret(args.secret_ref, create=True)
+            spath = wake_secret_path(args.secret_ref)
+            _print_json({"ok": True, "secret_ref": args.secret_ref, "path": str(spath), "configured": True})
+            return
+
+        tstore = TriggerStore(EventStore(args.db or default_database_path()))
+        engine = TriggerEngine(tstore)
+
+        if subcmd == "list":
+            items = []
+            for item in tstore.list_triggers(status=args.status, target_kind=args.target_kind):
+                prod = tstore.get_producer(item.producer_id) if item.producer_id else None
+                items.append(
+                    {
+                        "trigger": item.model_dump(mode="json"),
+                        "producer": prod.model_dump(mode="json") if prod else None,
+                    }
+                )
+            _print_json({"items": items, "count": len(items)})
+            return
+        if subcmd == "show":
+            trig = tstore.get_trigger(args.id)
+            if trig is None:
+                raise SystemExit(f"trigger not found: {args.id}")
+            prod = tstore.get_producer(trig.producer_id) if trig.producer_id else None
+            _print_json(
+                {
+                    "trigger": trig.model_dump(mode="json"),
+                    "producer": prod.model_dump(mode="json") if prod else None,
+                    "script_preview": tstore.read_producer_script_preview(prod.script_name) if prod else None,
+                }
+            )
+            return
+        if subcmd == "register":
+            target_cfg = json.loads(args.target_json)
+            filter_dict = json.loads(args.filter_json) if args.filter_json else None
+            script_content = None
+            script_ext = ".py"
+            if args.script_file is not None:
+                script_content = args.script_file.read_text(encoding="utf-8")
+                script_ext = args.script_file.suffix or ".py"
+            trig, prod = tstore.register_watch_bundle(
+                trigger_id=args.id,
+                name=args.name or args.id,
+                target=WakeTargetSpec(kind=args.target_kind, config=target_cfg),
+                match=TriggerMatchSpec(
+                    source=args.source,
+                    kind=args.kind,
+                    view_id=args.view_id,
+                    filter=filter_dict,
+                ),
+                instructions=args.instructions,
+                deliver_only=bool(args.deliver_only),
+                limits=TriggerLimitsSpec(
+                    cooldown_seconds=args.cooldown,
+                    max_triggers_per_hour=args.max_per_hour,
+                    once=bool(args.once),
+                ),
+                producer_mode=args.producer_mode,
+                script_content=script_content,
+                script_extension=script_ext,
+                script_summary=args.script_summary,
+                interval_seconds=args.interval,
+                timeout_seconds=args.timeout,
+                require_approval=False if args.activate else None,
+            )
+            _print_json(
+                {
+                    "trigger": trig.model_dump(mode="json"),
+                    "producer": prod.model_dump(mode="json") if prod else None,
+                }
+            )
+            return
+        if subcmd == "approve":
+            ok, msg, trig, prod = tstore.approve_trigger(args.id, expected_sha256=args.sha256, approved_by="cli")
+            if not ok:
+                raise SystemExit(msg)
+            _print_json(
+                {
+                    "ok": True,
+                    "message": msg,
+                    "trigger": trig.model_dump(mode="json") if trig else None,
+                    "producer": prod.model_dump(mode="json") if prod else None,
+                }
+            )
+            return
+        if subcmd == "pause":
+            ok, msg, trig = tstore.set_trigger_status(args.id, "paused")
+            if not ok:
+                raise SystemExit(msg)
+            _print_json({"ok": True, "message": msg, "trigger": trig.model_dump(mode="json") if trig else None})
+            return
+        if subcmd == "resume":
+            ok, msg, trig = tstore.set_trigger_status(args.id, "active")
+            if not ok:
+                raise SystemExit(msg)
+            _print_json({"ok": True, "message": msg, "trigger": trig.model_dump(mode="json") if trig else None})
+            return
+        if subcmd == "remove":
+            deleted = tstore.delete_trigger(args.id, delete_linked_producer=True)
+            if not deleted:
+                raise SystemExit(f"trigger not found: {args.id}")
+            _print_json({"deleted": True, "id": args.id})
+            return
+        if subcmd == "test":
+            res = engine.test_trigger_once(args.id)
+            _print_json(res)
+            if not res.get("ok"):
+                raise SystemExit(1)
+            return
+        if subcmd == "deliveries":
+            rows = tstore.list_deliveries(args.id, limit=args.limit)
+            _print_json({"items": rows, "count": len(rows)})
+            return
+        if subcmd == "tick":
+            _print_json(engine.tick_once())
+            return
+        if subcmd == "daemon":
+            engine.run_daemon(poll_interval=args.interval)
+            return
     raise SystemExit(f"unsupported command: {args.command}")

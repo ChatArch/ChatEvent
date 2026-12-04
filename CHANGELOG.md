@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.3.1 - 2026-12-04
+
+- 新增通用事件流写入与消费：`chatevent emit`（支持单条幂等写入与 `--stdin` NDJSON 流）、`chatevent watch`（支持本地 SQLite 与远程 API 的单调序号游标续读）以及 `GET /api/stream`（SSE）。
+- 新增框架中立的受控 Producer 与多框架 Trigger 引擎（`chatevent trigger *` 与 `/api/triggers*`）：托管 `poll`/`stream` 两类脚本 Producer，强制 `pending_approval` 状态与 `SHA256` 完整性审批门禁。
+- 支持跨框架唤醒目标（`WakeTargetSpec`）：原生覆盖 `hermes`、`codex`、`antigravity`、`claude`、`gemini`、`webhook` 与 `command`，内置冷却、小时频控、一次性触发与连续错误自动熔断，并记录 `trigger_deliveries` 持久化回执。
+- 新增唤醒安全签名与防重放校验：`~/.chatarch/tokens/ChatEvent/` 下的 `0600` 共享密钥管理、`HMAC-SHA256`（`X-ChatEvent-Timestamp` / `X-ChatEvent-Nonce` / `X-ChatEvent-Signature`）、`NonceReplayCache`、REST 宿主机目标 `admin` 角色隔离以及 `<untrusted_event_data>` 提示词注入边界。
+- 补齐双语[事件触发文档](docs/triggers.md)、CLI 树、接口树与社区可选调度伴侣说明。
+
 ## 0.3.0 - 2026-10-20
 
 - 新增有界结构化条件、服务端过滤、按不可变入库序号分页与 owner 视图 CRUD；保留旧读接口但不再把 `next_since` 描述为无损 checkpoint。
