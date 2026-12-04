@@ -11,9 +11,10 @@ SQLite 的 `events` 表保持原行；新 `event_offsets` 表为旧事件按捕�
 | HTTP | 真实 CLI | 用途 |
 | --- | --- | --- |
 | `GET /api/query` | `chatevent api query` | 结构化过滤、`sort=asc|desc`、`cursor`、`limit`，返回 `next_cursor`/`has_more` |
+| `GET /api/stream` | `chatevent watch` | 按不可变序号游标的 SSE / NDJSON 增量事件流 |
 | `GET /api/events` | `chatevent api events` | 兼容旧简写参数；`next_since` 不能无损续读 |
 | `GET /api/events/{dedupe_key}` | `chatevent api event` | 单条详情 |
-| `POST /api/events` | `chatevent api record-json` | 写已规范化事件，需授权 |
+| `POST /api/events` | `chatevent api record-json` / `chatevent emit` | 写已规范化事件或通用事件流，需授权 |
 | `GET /api/views` | `chatevent api views` | 当前账号视图列表 |
 | `GET /api/views/{id}` | `chatevent api view` | 当前账号视图详情 |
 | `POST /api/views` | `chatevent api save-view` | 新建视图 |
@@ -23,6 +24,7 @@ SQLite 的 `events` 表保持原行；新 `event_offsets` 表为旧事件按捕�
 | `POST /api/subscriptions` | `chatevent api save-subscription` | 保存采集配置 |
 | `GET /api/stats` | `chatevent api stats` | 当前账号可见事件统计 |
 | `GET /api/platforms` | `chatevent api platforms` | 能力目录，不证明 collector 接通 |
+| `GET/POST/DELETE /api/triggers*` | `chatevent trigger *` | 受控 Producer 审批与多框架唤醒调度 |
 | `POST /webhooks/discourse` | — | wrapped payload；可配置 raw-body HMAC |
 | `POST /webhooks/zulip`, `/webhooks/gitea`, `/webhooks/github` | — | 配置认证后需要 ingest 凭据 |
 
@@ -36,4 +38,4 @@ SQLite 的 `events` 表保持原行；新 `event_offsets` 表为旧事件按捕�
 
 Discourse hook 配置签名密钥后，必须同时配置 `CHATEVENT_DISCOURSE_INSTANCE` 和 `CHATEVENT_DISCOURSE_SUBSCRIPTION_ID`；缺少绑定时返回 503，不入库。密钥由 `CHATEVENT_DISCOURSE_WEBHOOK_SECRET_FILE` 或 `CHATEVENT_DISCOURSE_WEBHOOK_SECRET` 提供；按原始请求体验证 SHA-256 HMAC，实例 header 不能自行指定归属。其他 webhook 使用授权 ingest 凭据。`capture zulip-once` 是有界官方队列读取，`capture subscription-once` 是仅消息创建的 topic 游标回填；`capture discourse-topic-backfill` 是当前对象只读快照。覆盖矩阵见[平台动作](platform-actions.md)。
 
-ChatEvent 不提供 Agent runner、唤醒派发、任务队列、分配或通用写平台网关。`chatevent --tree` 与 `chatevent --tree-brief` 由 ChatStyle 渲染；完整实测树见[CLI 树](cli-tree.md)。
+通过 `POST /api/triggers` 注册脚本 Producer 或宿主机执行型唤醒目标（`codex`、`antigravity`、`claude`、`gemini`、`command`）要求 `admin` 角色；唤醒协议与防重放规范见[事件触发](triggers.md)。`chatevent --tree` 与 `chatevent --tree-brief` 由 ChatStyle 渲染；完整实测树见[CLI 树](cli-tree.md)。

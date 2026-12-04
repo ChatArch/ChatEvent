@@ -67,4 +67,4 @@ __all__ = [
     "verify_wake_request",
     "zulip_topic_target",
 ]
-__version__ = "0.3.0"
+__version__ = "0.3.1"

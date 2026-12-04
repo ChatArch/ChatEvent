@@ -11,9 +11,10 @@ Existing rows stay in SQLite `events`. New `event_offsets` backfills immutable s
 | HTTP | Real CLI | Purpose |
 | --- | --- | --- |
 | `GET /api/query` | `chatevent api query` | Structured filter, `sort=asc|desc`, `cursor`, `limit`; returns `next_cursor`/`has_more` |
+| `GET /api/stream` | `chatevent watch` | Lossless SSE / NDJSON incremental stream from sequence cursors |
 | `GET /api/events` | `chatevent api events` | Legacy shorthand; `next_since` is not lossless |
 | `GET /api/events/{dedupe_key}` | `chatevent api event` | Event detail |
-| `POST /api/events` | `chatevent api record-json` | Authorized normalized event write |
+| `POST /api/events` | `chatevent api record-json` / `chatevent emit` | Authorized normalized or generic event write |
 | `GET /api/views` | `chatevent api views` | Current account's views |
 | `GET /api/views/{id}` | `chatevent api view` | View detail |
 | `POST /api/views` | `chatevent api save-view` | Create view |
@@ -23,6 +24,7 @@ Existing rows stay in SQLite `events`. New `event_offsets` backfills immutable s
 | `POST /api/subscriptions` | `chatevent api save-subscription` | Save acquisition configuration |
 | `GET /api/stats` | `chatevent api stats` | Counters over authorized events |
 | `GET /api/platforms` | `chatevent api platforms` | Capability catalog, not collector health |
+| `GET/POST/DELETE /api/triggers*` | `chatevent trigger *` | Managed Producer approval and multi-framework wake dispatch |
 | `POST /webhooks/discourse` | — | Wrapped payload; configurable raw-body HMAC |
 | `POST /webhooks/zulip`, `/webhooks/gitea`, `/webhooks/github` | — | Ingest credentials required when authentication is configured |
 
@@ -36,4 +38,4 @@ With user or admin token authentication configured, member event lists, detail, 
 
 The Discourse hook requires both `CHATEVENT_DISCOURSE_INSTANCE` and `CHATEVENT_DISCOURSE_SUBSCRIPTION_ID` when a signing secret is configured; missing bindings return 503 without ingestion. Set the secret through `CHATEVENT_DISCOURSE_WEBHOOK_SECRET_FILE` or `CHATEVENT_DISCOURSE_WEBHOOK_SECRET`. It verifies SHA-256 HMAC over raw bytes, and an instance header cannot assign ownership. Other webhooks require authorized ingest credentials. `capture zulip-once` is a bounded official queue reader; `capture subscription-once` is a message-creation-only topic cursor backfill; `capture discourse-topic-backfill` reads a current-object snapshot. See [Platform Actions](platform-actions.md) for coverage.
 
-ChatEvent provides no Agent runner, wakeup dispatcher, task queue, assignment, or generic platform write gateway. ChatStyle renders `chatevent --tree` and `chatevent --tree-brief`; the executed [CLI tree](cli-tree.md) is included.
+Registering script-backed Producers or host-executing wake targets (`codex`, `antigravity`, `claude`, `gemini`, `command`) via `POST /api/triggers` requires the `admin` role; see [Event Triggers](triggers.md) for the Producer and HMAC wake contracts. ChatStyle renders `chatevent --tree` and `chatevent --tree-brief`; the executed [CLI tree](cli-tree.md) is included.

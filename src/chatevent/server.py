@@ -1178,7 +1178,10 @@ def create_app(
         identity, source = require_authenticated(x_chatevent_admin_token, chatevent_session)
         require_write_csrf(source, chatevent_session, x_csrf_token)
         # Script producers and host-executing targets require administrator role over HTTP.
-        if (req.script_content is not None or req.target.kind in {"codex", "antigravity", "command"}) and identity.role != "admin":
+        if (
+            req.script_content is not None
+            or req.target.kind in {"codex", "antigravity", "claude", "gemini", "command"}
+        ) and identity.role != "admin":
             raise HTTPException(status_code=403, detail="admin role required for host-executed producers or targets")
         try:
             trig, prod = trigger_store.register_watch_bundle(

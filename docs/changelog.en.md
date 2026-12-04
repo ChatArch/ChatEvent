@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Generic event ingestion and lossless cursor streaming via `chatevent emit`, `chatevent watch`, and `GET /api/stream` (SSE).
+- Framework-neutral managed Producers (`poll`/`stream` with `SHA256` approval locks) and multi-framework Triggers (`hermes`, `codex`, `antigravity`, `claude`, `gemini`, `webhook`, `command`).
+- Signed wake callbacks with `HMAC-SHA256`, `NonceReplayCache` anti-replay protection, `0600` secrets under `~/.chatarch/tokens/ChatEvent/`, REST `admin` role guards, and `<untrusted_event_data>` prompt boundaries. See [Event Triggers](triggers.md).
+
 ## 0.3.0
 
 - Multi-action community capture, structured queries, cursor paging, saved views, and event access boundaries. See [Filtering and Views](filtering.md) and [Action Coverage](platform-actions.md).

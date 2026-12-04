@@ -1,6 +1,6 @@
 # 快速开始
 
-ChatEvent 负责捕获、规范化、保存和查询社区事实。Agent 的唤醒、运行、调度和任务分配由 Agent 框架决定。
+ChatEvent 负责捕获、规范化、保存和查询事件事实，并提供通用流式消费（`emit` / `watch` / SSE）与跨框架事件触发能力。
 
 ## 安装
 
@@ -31,7 +31,7 @@ chatevent api query --source zulip --kind message.created --sort asc --limit 50
 
 `next_cursor` 用于下一页和增量续读。`GET /api/events` 为旧客户端保留，但其 `next_since` 不是无损 checkpoint。Observatory 的多选与 JSON 条件组均在服务端分页前执行。[过滤与视图](filtering.md)提供 curl、Python 和保存视图示例；[接口参考](reference.md)列出入口。
 
-Voice 路径只保存元数据，不保存摘要或转写正文。
+Voice 路径只保存元数据，不保存摘要或转写正文。若要写入自定义事件、增量监听事件流或在新事件到达时自动唤醒 Hermes、Codex、Antigravity、Claude Code、Gemini CLI 与 Webhook，见[事件触发](triggers.md)。
 
 ## 从旧版本升级
 

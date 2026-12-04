@@ -65,5 +65,3 @@ chatevent
 │   └── tick [--db DB]  # Run one bounded producer + trigger evaluation pass.
 └── watch [--db DB] [--base-url BASE-URL] [--view-id VIEW-ID] [--filter-json FILTER-JSON] [--filter-file FILTER-FILE] [--source SOURCE] [--kind KIND] [--subscription-id SUBSCRIPTION-ID] [--cursor CURSOR] [--cursor-file CURSOR-FILE] [--from-start] [--poll-interval POLL-INTERVAL] [--limit LIMIT] [--max-events MAX-EVENTS] [--timeout TIMEOUT] [--api-timeout API-TIMEOUT] [--admin-token ADMIN-TOKEN] [--username USERNAME] [--password-file PASSWORD-FILE]  # Stream matching events incrementally as NDJSON using monotonic sequence cursors.
 ```
-
-`api query`、`api views/view/save-view/update-view/delete-view`、`emit`、`watch`、`trigger` 和 `capture discourse-topic-backfill` 是可执行命令。`capture zulip-once --content` 会发送消息，常规读取不使用它。详见[过滤与视图](filtering.md)。

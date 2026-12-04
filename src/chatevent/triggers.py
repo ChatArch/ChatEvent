@@ -49,7 +49,7 @@ TRIGGER_STATUS_ACTIVE = "active"
 TRIGGER_STATUS_PAUSED = "paused"
 TRIGGER_STATUS_COMPLETED = "completed"
 
-TargetKind = Literal["hermes", "codex", "antigravity", "webhook", "command"]
+TargetKind = Literal["hermes", "codex", "antigravity", "claude", "gemini", "webhook", "command"]
 ProducerMode = Literal["poll", "stream"]
 
 DEFAULT_HERMES_WAKE_URL = "http://127.0.0.1:18791/v1/chatevent/wake"
@@ -386,7 +386,7 @@ class TriggerLimitsSpec(BaseModel):
 
 
 class WakeTargetSpec(BaseModel):
-    """Platform-neutral wake destination (Hermes, Codex, Antigravity, Webhook, or Command)."""
+    """Platform-neutral wake destination (Hermes, Codex, Antigravity, Claude Code, Gemini CLI, Webhook, or Command)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -409,6 +409,14 @@ class WakeTargetSpec(BaseModel):
         elif self.kind == "antigravity":
             if not str(cfg.get("cwd") or "").strip() and not str(cfg.get("conversation_id") or "").strip():
                 raise ValueError("antigravity target requires 'cwd' or 'conversation_id'")
+        elif self.kind == "claude":
+            if not str(cfg.get("cwd") or "").strip():
+                raise ValueError("claude target requires 'cwd'")
+            cfg.setdefault("permission_mode", "acceptEdits")
+            cfg.setdefault("bare", True)
+        elif self.kind == "gemini":
+            if not str(cfg.get("cwd") or "").strip():
+                raise ValueError("gemini target requires 'cwd'")
         elif self.kind == "webhook":
             url = str(cfg.get("url") or "").strip()
             if not url.startswith(("http://", "https://")):
@@ -1351,6 +1359,127 @@ def _dispatch_antigravity_target(
     return receipt
 
 
+def _dispatch_claude_target(
+    trigger: TriggerSpec,
+    stored: StoredEvent,
+    prompt: str,
+    *,
+    tstore: TriggerStore,
+) -> dict[str, Any]:
+    """Trigger local Claude Code headless turn (`claude -p --bare --output-format json`)."""
+
+    cfg = trigger.target.config
+    cwd = Path(str(cfg["cwd"])).expanduser().resolve()
+    if not cwd.is_dir():
+        raise RuntimeError(f"claude target cwd does not exist: {cwd}")
+
+    claude_bin = str(cfg.get("claude_bin") or shutil.which("claude") or "claude")
+    permission_mode = str(cfg.get("permission_mode") or "acceptEdits")
+    bare = bool(cfg.get("bare", True))
+    timeout = float(cfg.get("timeout_seconds") or 180.0)
+    resume_id = str(cfg.get("resume_id") or "").strip()
+    session_id = str(cfg.get("session_id") or "").strip()
+
+    argv = [claude_bin, "-p"]
+    if bare:
+        argv.append("--bare")
+    argv.extend(["--permission-mode", permission_mode, "--output-format", "json"])
+    if cfg.get("model"):
+        argv.extend(["--model", str(cfg["model"])])
+    if resume_id:
+        argv.extend(["--resume", resume_id])
+    elif session_id:
+        argv.extend(["--session-id", session_id])
+    argv.append(prompt)
+
+    proc = subprocess.run(
+        argv,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    stdout_tail = (proc.stdout or "").strip()
+    parsed_out: Any = stdout_tail[-1000:]
+    try:
+        parsed_out = json.loads(stdout_tail)
+    except Exception:
+        pass
+    receipt = {
+        "target": "claude",
+        "returncode": proc.returncode,
+        "cwd": str(cwd),
+        "session_id": resume_id
+        or session_id
+        or (parsed_out.get("session_id") if isinstance(parsed_out, dict) else None),
+        "output": parsed_out,
+        "stderr_tail": (proc.stderr or "")[-500:],
+    }
+    receipt_file = tstore.runtime_paths.deliveries_dir / f"claude-{trigger.id}-{stored.sequence or 0}.json"
+    _write_strict_private_file(receipt_file, json.dumps(receipt, ensure_ascii=False, indent=2))
+    if proc.returncode != 0:
+        raise RuntimeError(f"claude trigger failed (code={proc.returncode}): {receipt['stderr_tail']}")
+    return receipt
+
+
+def _dispatch_gemini_target(
+    trigger: TriggerSpec,
+    stored: StoredEvent,
+    prompt: str,
+    *,
+    tstore: TriggerStore,
+) -> dict[str, Any]:
+    """Trigger local Gemini CLI headless turn (`gemini --output-format json -p`)."""
+
+    cfg = trigger.target.config
+    cwd = Path(str(cfg["cwd"])).expanduser().resolve()
+    if not cwd.is_dir():
+        raise RuntimeError(f"gemini target cwd does not exist: {cwd}")
+
+    gemini_bin = str(cfg.get("gemini_bin") or shutil.which("gemini") or "gemini")
+    timeout = float(cfg.get("timeout_seconds") or 180.0)
+    resume_id = str(cfg.get("resume_id") or "").strip()
+    approval_mode = str(cfg.get("approval_mode") or "").strip()
+
+    argv = [gemini_bin, "--output-format", "json"]
+    if approval_mode:
+        argv.extend(["--approval-mode", approval_mode])
+    if cfg.get("model"):
+        argv.extend(["--model", str(cfg["model"])])
+    if resume_id:
+        argv.extend(["--resume", resume_id])
+    argv.extend(["-p", prompt])
+
+    proc = subprocess.run(
+        argv,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    stdout_tail = (proc.stdout or "").strip()
+    parsed_out: Any = stdout_tail[-1000:]
+    try:
+        parsed_out = json.loads(stdout_tail)
+    except Exception:
+        pass
+    receipt = {
+        "target": "gemini",
+        "returncode": proc.returncode,
+        "cwd": str(cwd),
+        "session_id": resume_id or (parsed_out.get("session_id") if isinstance(parsed_out, dict) else None),
+        "output": parsed_out,
+        "stderr_tail": (proc.stderr or "")[-500:],
+    }
+    receipt_file = tstore.runtime_paths.deliveries_dir / f"gemini-{trigger.id}-{stored.sequence or 0}.json"
+    _write_strict_private_file(receipt_file, json.dumps(receipt, ensure_ascii=False, indent=2))
+    if proc.returncode != 0:
+        raise RuntimeError(f"gemini trigger failed (code={proc.returncode}): {receipt['stderr_tail']}")
+    return receipt
+
+
 def _dispatch_webhook_target(
     trigger: TriggerSpec,
     stored: StoredEvent,
@@ -1421,6 +1550,10 @@ def dispatch_wake_target(
         return _dispatch_codex_target(trigger, stored, prompt, tstore=tstore)
     if kind == "antigravity":
         return _dispatch_antigravity_target(trigger, stored, prompt, tstore=tstore)
+    if kind == "claude":
+        return _dispatch_claude_target(trigger, stored, prompt, tstore=tstore)
+    if kind == "gemini":
+        return _dispatch_gemini_target(trigger, stored, prompt, tstore=tstore)
     if kind == "webhook":
         return _dispatch_webhook_target(trigger, stored, prompt, chatarch_home=chatarch_home)
     if kind == "command":

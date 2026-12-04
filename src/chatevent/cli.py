@@ -176,7 +176,7 @@ def _build_tree_command() -> click.Group:
             [
                 _argument("ID"),
                 _option("--name", metavar="NAME"),
-                _option("--target-kind", metavar="hermes|codex|antigravity|webhook|command"),
+                _option("--target-kind", metavar="hermes|codex|antigravity|claude|gemini|webhook|command"),
                 _option("--target-json", metavar="JSON"),
                 _option("--source", metavar="SOURCE"),
                 _option("--kind", metavar="KIND"),
@@ -635,7 +635,11 @@ def build_parser() -> argparse.ArgumentParser:
     trig_reg = trig_sub.add_parser("register", help="register a trigger and optional producer")
     trig_reg.add_argument("id")
     trig_reg.add_argument("--name", default=None)
-    trig_reg.add_argument("--target-kind", required=True, choices=("hermes", "codex", "antigravity", "webhook", "command"))
+    trig_reg.add_argument(
+        "--target-kind",
+        required=True,
+        choices=("hermes", "codex", "antigravity", "claude", "gemini", "webhook", "command"),
+    )
     trig_reg.add_argument("--target-json", required=True, help="JSON object for target.config")
     trig_reg.add_argument("--source", default=None)
     trig_reg.add_argument("--kind", default=None)

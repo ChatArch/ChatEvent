@@ -292,3 +292,82 @@ def test_rest_api_trigger_role_guard_and_cli_roundtrip() -> None:
         listed = json.loads(buf.getvalue())
         assert listed["count"] == 1
         assert listed["items"][0]["trigger"]["id"] == "api-trig"
+
+        # Member attempting host-executing claude/gemini targets -> 403 Forbidden
+        for host_kind in ("claude", "gemini"):
+            r_host_forbid = client.post(
+                "/api/triggers",
+                headers={"X-ChatEvent-Admin-Token": member_token},
+                json={
+                    "name": f"unauth-{host_kind}",
+                    "target": {"kind": host_kind, "config": {"cwd": str(Path(tmp))}},
+                },
+            )
+            assert r_host_forbid.status_code == 403
+
+
+def test_claude_and_gemini_wake_target_adapters() -> None:
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        estore = EventStore(root / "events.db")
+        tstore = TriggerStore(estore, chatarch_home=root / "chatarch")
+        engine = TriggerEngine(tstore, chatarch_home=root / "chatarch")
+
+        fake_claude = root / "fake-claude"
+        fake_claude.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "assert '-p' in sys.argv and '--bare' in sys.argv\n"
+            "assert '--resume' in sys.argv\n"
+            "print(json.dumps({'type': 'result', 'session_id': 'claude-sess-42', 'result': 'ok'}))\n",
+            encoding="utf-8",
+        )
+        fake_claude.chmod(0o700)
+
+        fake_gemini = root / "fake-gemini"
+        fake_gemini.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "assert '--output-format' in sys.argv and '-p' in sys.argv\n"
+            "print(json.dumps({'session_id': 'gemini-sess-99', 'response': 'done'}))\n",
+            encoding="utf-8",
+        )
+        fake_gemini.chmod(0o700)
+
+        tstore.register_watch_bundle(
+            trigger_id="claude-review",
+            name="Claude PR Review",
+            target=WakeTargetSpec(
+                kind="claude",
+                config={
+                    "claude_bin": str(fake_claude),
+                    "cwd": str(root),
+                    "resume_id": "claude-sess-42",
+                },
+            ),
+            match=TriggerMatchSpec(source="github", kind="pr.opened"),
+            require_approval=False,
+        )
+        tstore.register_watch_bundle(
+            trigger_id="gemini-triage",
+            name="Gemini Issue Triage",
+            target=WakeTargetSpec(
+                kind="gemini",
+                config={
+                    "gemini_bin": str(fake_gemini),
+                    "cwd": str(root),
+                    "approval_mode": "plan",
+                },
+            ),
+            match=TriggerMatchSpec(source="github", kind="issue.opened"),
+            require_approval=False,
+        )
+
+        estore.record_event(build_custom_event(kind="pr.opened", source="github", event_id="pr-10"))
+        estore.record_event(build_custom_event(kind="issue.opened", source="github", event_id="iss-20"))
+        tick = engine.tick_once(now=900.0)
+        by_trig = {d["trigger_id"]: d for d in tick["deliveries"]}
+        assert by_trig["claude-review"]["status"] == "succeeded"
+        assert by_trig["claude-review"]["response"]["session_id"] == "claude-sess-42"
+        assert by_trig["gemini-triage"]["status"] == "succeeded"
+        assert by_trig["gemini-triage"]["response"]["session_id"] == "gemini-sess-99"

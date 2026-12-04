@@ -1,8 +1,8 @@
 # ChatEvent
 
-ChatEvent captures community actions, normalizes them as `ChatEvent`, stores them in SQLite, and exposes them through an API, CLI, and Observatory. A `Subscription` sets upstream acquisition scope; a `SavedView` defines a query over captured facts. The Agent framework decides when to read, schedule, and act. **0.3.0** adds multi-action capture, structured filters, and saved views; see the [changelog](CHANGELOG.md).
+ChatEvent captures community actions and generic external events, normalizes them as `ChatEvent` in SQLite, and exposes them through an API, CLI, SSE stream, and Observatory—alongside **framework-neutral event-triggered conversations**. A `Subscription` sets upstream acquisition scope; a `SavedView` defines a query over captured facts; a `Trigger` wakes Hermes, Codex, Antigravity, Claude Code, Gemini CLI, Webhooks, or local commands when matching events arrive. **0.3.1** adds generic event streaming (`emit` / `watch` / SSE), SHA256-locked Producers, and cross-framework signed triggers; see the [changelog](CHANGELOG.md).
 
-[中文](README.md) · [Documentation](https://arch.gh.wzhecnu.cn/ChatEvent/) · [Filtering and views](docs/filtering.en.md)
+[中文](README.md) · [Documentation](https://arch.gh.wzhecnu.cn/ChatEvent/) · [Event triggers](docs/triggers.en.md) · [Filtering and views](docs/filtering.en.md)
 
 ## Install and start
 
@@ -53,4 +53,6 @@ chatevent api views
 
 Example `view.json`: `{"name":"Community facts","filter":{"field":"source","op":"eq","value":"zulip"},"sort":"asc"}`. Views belong to the authenticated account. Members can read only events linked to their own subscriptions; unowned legacy events are admin-only. The dashboard supports multi-select conditions, JSON condition groups, paging, and saving/loading/deleting views. The [filtering guide](docs/filtering.en.md) has curl and Python examples and exact missing/null semantics.
 
-ChatEvent does not run Agents, wakeup dispatch, task queues, assignment, or a generic posting gateway. Voice capture remains metadata-only.
+## Generic streaming and multi-framework triggers (`emit` / `watch` / `trigger`)
+
+`chatevent emit` ingests single normalized events or NDJSON streams; `chatevent watch` and `GET /api/stream` (SSE) consume events incrementally from immutable sequence cursors; `chatevent trigger` supervises SHA256-locked Producer scripts (`poll`/`stream`) and dispatches matching events to pluggable wake targets (`hermes`, `codex`, `antigravity`, `claude`, `gemini`, `webhook`, `command`). Outbound wake callbacks sign payloads with `0600` shared HMAC-SHA256 secrets under `~/.chatarch/tokens/ChatEvent/` with anti-replay checks and wrap external payloads inside `<untrusted_event_data>`; see the [event triggers guide](docs/triggers.en.md). Voice capture remains metadata-only.
